@@ -40,13 +40,25 @@ async function appendRspackBuildInfo() {
 
 (async () => {
 	if (!(await dirExist(dataDir))) {
-		await runCommand("git", ["clone", "--branch", "data", "--single-branch", "--depth", "1", repoUrl, ".data"]);
+		await runCommand("git", [
+			"clone",
+			"--branch",
+			"data",
+			"--single-branch",
+			"--depth",
+			"1",
+			"--filter=blob:none",
+			"--sparse",
+			repoUrl,
+			".data",
+		]);
 	}
 
 	process.chdir(dataDir);
 	await runCommand("git", ["remote", "set-url", "origin", repoUrl]);
 	await runCommand("git", ["reset", "--hard", "origin/data"]);
 	await runCommand("git", ["pull", "--rebase"]);
+	await runCommand("git", ["sparse-checkout", "set", relativePath]);
 
 	console.log("== copy output files ==");
 	const indexFile = resolve(dataDir, "index.txt");
