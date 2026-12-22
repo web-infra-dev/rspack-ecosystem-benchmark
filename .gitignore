@@ -9,3 +9,4 @@ output
 *.heapprofile
 .DS_Store
 cases/large-dyn-imports/src/**/
+/docs/history/

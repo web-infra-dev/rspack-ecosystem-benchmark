@@ -1,0 +1,264 @@
+import { commitLink, dateLabel, escapeText, icon } from "./ui.js";
+
+export function measurement(value, unit, precise = false) {
+	if (!Number.isFinite(value)) return ["—", ""];
+	if (unit === "MB") {
+		if (value >= 1e6) value /= 1e6;
+		else if (value >= 1000) {
+			value /= 1000;
+			unit = "KB";
+		} else unit = "B";
+	}
+	if (unit === "ms" && value >= 10000) {
+		value /= 1000;
+		unit = "s";
+	}
+	const digits = precise || value < 1 ? 3 : 2;
+	return [value.toLocaleString("en-US", { maximumFractionDigits: digits }), unit];
+}
+
+export function change(start, end) {
+	if (!start || !Number.isFinite(end)) return;
+	return ((end - start) / start) * 100;
+}
+
+export function badge(series) {
+	const points = series.values.filter(Number.isFinite);
+	const delta = change(points[0], points.at(-1));
+	if (points.length < 2 || delta === undefined) return "";
+	const good = series.unit === "%" ? delta > 0 : delta < 0;
+	return `<span class="badge ${delta === 0 ? "" : good ? "good" : "bad"}">${
+		delta === 0 ? "" : icon(delta < 0 ? "down" : "external")
+	}${Math.abs(delta).toFixed(2)}%</span>`;
+}
+
+let gradientId = 0;
+function line(points, color, floor, mini, endpoint = true) {
+	const id = "fill-" + gradientId++;
+	const [start] = points,
+		end = points.at(-1);
+	const path = "M" + points.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join(" L");
+	return `<g style="color:${color}"><linearGradient id="${id}" x2="0" y2="1">
+ <stop stop-color="currentColor" stop-opacity="${
+		mini ? 0.21 : 0.1
+ }"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+ <path fill="url(#${id})" d="${path} V${floor} H${start[0]} Z"/>
+ <path d="${path}" fill="none" stroke="currentColor" stroke-width="${
+		mini ? 1.5 : 1.85
+	}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+ ${
+		(mini || !endpoint) && points.length > 1
+			? ""
+			: `<circle cx="${end[0]}" cy="${end[1]}" r="7" opacity=".15"/><circle cx="${end[0]}" cy="${end[1]}" r="3.5"/>`
+ }
+ </g>`;
+}
+
+// Keep gaps when a particular metric is missing from several recorded runs.
+function seriesPath(values, x, y, color, floor, mini, connect = false) {
+	const segments = [];
+	let previous;
+	values.forEach((v, i) => {
+		if (!Number.isFinite(v)) return;
+		if (previous === undefined || (!connect && i - previous > 3)) segments.push([]);
+		segments.at(-1).push([x(i), y(v)]);
+		previous = i;
+	});
+	return segments.map((points, i) => line(points, color, floor, mini, i === segments.length - 1)).join("");
+}
+
+export function sparkline({ values, color }) {
+	const data = values.filter(Number.isFinite);
+	if (data.length < 2) return "";
+	const low = Math.min(...data),
+		span = Math.max(...data) - low;
+	const x = i => (i * 150) / (values.length - 1);
+	const y = v => (span ? 47 - (42 * (v - low)) / span : 28);
+	return `<svg aria-hidden="true" class="spark" viewBox="0 0 150 64" preserveAspectRatio="none">${seriesPath(
+		values,
+		x,
+		y,
+		color,
+		64,
+		true
+	)}</svg>`;
+}
+
+function ticks(values, limit) {
+	const min = Math.min(...values),
+		max = Math.max(...values);
+	const gap = (max - min || Math.abs(min) * 0.02 || 1) / limit;
+	const base = 10 ** Math.floor(Math.log10(gap));
+	const step = [1, 2, 2.5, 5, 10].find(n => n * base >= gap) * base;
+	const first = Math.floor(min / step),
+		last = Math.ceil(max / step);
+	const pad = first === last ? 1 : 0;
+	return Array.from({ length: last - first + 1 + 2 * pad }, (_, i) => (first + i - pad) * step);
+}
+
+const observer = new ResizeObserver(entries => entries.forEach(({ target }) => target.draw()));
+export function clearCharts(container) {
+	for (const plot of container.querySelectorAll(".plot")) observer.unobserve(plot);
+	container.replaceChildren();
+}
+
+// Every series shares the same run indices, including commits with no result.
+export function plot(container, runs, series, { relative = false, small = false, byCommit = false } = {}) {
+	const rows = series.map(item => {
+		const base = item.values.find(Number.isFinite);
+		return { ...item, points: relative ? item.values.map(value => change(base, value)) : item.values };
+	});
+	const values = rows.flatMap(row => row.points.filter(Number.isFinite));
+	if (!values.length) {
+		container.insertAdjacentHTML(
+			"beforeend",
+			`<p class="empty">${relative ? "Relative change needs a non-zero baseline." : "No results in this range."}</p>`
+		);
+		return;
+	}
+	const unit = relative ? "%" : rows[0].unit;
+	const maximum = Math.max(...values);
+	let divisor = 1,
+		suffix = unit;
+	if (unit === "MB") {
+		divisor = maximum >= 1e6 ? 1e6 : maximum >= 1e3 ? 1000 : 1;
+		suffix = divisor === 1e6 ? "MB" : divisor === 1000 ? "KB" : "B";
+	} else if (unit === "ms" && maximum >= 10000) {
+		divisor = 1000;
+		suffix = "s";
+	}
+	const scale = ticks(values, small ? 3 : 6);
+	const precision = Math.max(0, 1 - Math.floor(Math.log10((scale[1] - scale[0]) / divisor)));
+	const labels = scale.map(value => Number((value / divisor).toFixed(precision)) + " " + suffix);
+	const el = document.createElement("div");
+	el.className = "plot";
+	el.tabIndex = 0;
+	el.setAttribute("aria-label", "Use arrow keys to inspect results and Enter to open a commit");
+	el.innerHTML = '<svg aria-hidden="true"></svg><div class="tooltip" role="status" hidden></div>';
+	container.append(el);
+	const svg = el.querySelector("svg"),
+		tip = el.lastElementChild;
+	let left, width, x, y, cursor, index;
+	function draw() {
+		if (!el.clientWidth) return;
+		left = Math.max(small ? 0 : 7, ...labels.map(label => label.length)) * (small ? 6 : 7) + 13;
+		width = el.clientWidth - left - (small ? 8 : 18);
+		const floor = el.clientHeight - (small ? 10 : 36);
+		x = i => left + width * (runs.length === 1 ? 0.5 : i / (runs.length - 1));
+		y = v => floor - ((floor - 12) * (v - scale[0])) / (scale.at(-1) - scale[0]);
+		const columns = Math.min(runs.length, Math.max(2, Math.round((el.clientWidth - 80) / (byCommit ? 98 : 90))));
+		const annual = !byCommit && Date.parse(runs.at(-1).date) - Date.parse(runs[0].date) >= 180 * 86400000;
+		const grid = labels
+			.map(
+				(text, i) => `<line x1="${left}" x2="${left + width}" y1="${y(scale[i])}" y2="${y(scale[i])}" class="gridline"/>
+ <text x="${left - 12}" y="${y(scale[i]) + 4}" text-anchor="end">${text}</text>`
+			)
+			.join("");
+		const dates = Array.from({ length: columns }, (_, i) => {
+			const pos = Math.round(((runs.length - 1) * i) / Math.max(1, columns - 1));
+			const date = runs[pos].date;
+			const text = byCommit
+				? runs[pos].sha.slice(0, 7)
+				: annual
+				? dateLabel(date).split(" ")[0] + " " + date.slice(0, 4)
+				: dateLabel(date);
+			return `<text x="${x(pos)}" y="${floor + 28}" text-anchor="${
+				pos === runs.length - 1 ? "end" : pos === 0 ? "start" : "middle"
+			}">${text}</text>`;
+		}).join("");
+		svg.innerHTML =
+			grid +
+			(small ? "" : dates) +
+			rows
+				.map(row => seriesPath(row.points, x, y, row.color, floor, small, !byCommit && row.metric === "size"))
+				.join("") +
+			'<g class="cursor"></g>';
+		cursor = svg.lastElementChild;
+		hide();
+	}
+	function hide() {
+		index = undefined;
+		tip.hidden = true;
+		cursor?.replaceChildren();
+	}
+	function inspect(i) {
+		if (!cursor) draw();
+		if (!cursor || i === index) return;
+		index = i;
+		const run = runs[i];
+		const markers = [];
+		const results = rows
+			.map(row => {
+				const v = row.points[i],
+					raw = row.values[i];
+				const delta = relative ? v : change(row.values.slice(0, i).findLast(Number.isFinite), raw);
+				if (Number.isFinite(v))
+					markers.push(
+						`<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${row.color}" stroke="#15171b" stroke-width="2"/>`
+					);
+				return `<div class="result" style="--color:${row.color}"><span class="dot"></span>${escapeText(row.label)}
+ <strong>${measurement(raw, row.unit, true).join(" ")}${
+					delta === undefined ? "" : ` (${delta > 0 ? "+" : ""}${delta.toFixed(2)}%)`
+				}</strong></div>`;
+			})
+			.join("");
+		cursor.innerHTML =
+			`<path stroke="#89918a" stroke-dasharray="4 4" d="M${x(i)} 8 V${el.clientHeight - (small ? 9 : 35)}"/>` +
+			markers.join("");
+		tip.innerHTML = `<b>${dateLabel(run.date, true)}</b> ${
+			run.sha ? `<a href="${commitLink(run.sha)}" target="_blank" rel="noopener">${run.sha.slice(0, 7)} ↗</a>` : ""
+		}${results}
+ ${run.description ? `<p>${escapeText(run.description)}</p>` : ""}<small>Change vs ${
+			relative ? "first" : "previous"
+		} result${run.sha ? " · Click to open commit" : ""}</small>`;
+		tip.hidden = false;
+		tip.style.left =
+			Math.max(
+				0,
+				Math.min(
+					el.clientWidth - tip.offsetWidth,
+					x(i) + tip.offsetWidth + 18 > el.clientWidth ? x(i) - tip.offsetWidth - 14 : x(i) + 14
+				)
+			) + "px";
+		el.style.cursor = run.sha ? "pointer" : "crosshair";
+	}
+	function inspectPointer(e) {
+		if (e.target.closest("a")) return;
+		if (!cursor) draw();
+		if (!cursor) return;
+		inspect(
+			Math.max(
+				0,
+				Math.min(
+					runs.length - 1,
+					Math.round(((e.clientX - el.getBoundingClientRect().left - left) / width) * (runs.length - 1))
+				)
+			)
+		);
+	}
+	el.onpointermove = inspectPointer;
+	el.onpointerdown = inspectPointer;
+	el.onpointerleave = e => {
+		if (e.pointerType !== "touch") hide();
+	};
+	el.onblur = hide;
+	el.onclick = e => {
+		if (e.pointerType === "touch" || e.target.closest("a")) return;
+		const sha = runs[index]?.sha;
+		if (sha) window.open(commitLink(sha), "_blank", "noopener");
+	};
+	el.onkeydown = e => {
+		if (e.key === "Escape") hide();
+		if (e.key === "Enter") el.click();
+		if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+			e.preventDefault();
+			inspect(
+				index === undefined
+					? runs.length - 1
+					: Math.max(0, Math.min(runs.length - 1, index + (e.key === "ArrowLeft" ? -1 : 1)))
+			);
+		}
+	};
+	el.draw = draw;
+	observer.observe(el);
+}

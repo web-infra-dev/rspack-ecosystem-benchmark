@@ -5,3 +5,4 @@ pnpm-lock.yaml
 pnpm-workspace.yaml
 .vscode/
 lib/addons/big/react.js
+docs/history/**
