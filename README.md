@@ -189,6 +189,24 @@ interface Addon {
 3. try run `RSPACK_DIR=<your-rspack-path> node bin/cli.js bench <case>_<your addons>` to test
 4. if you want to run some benchmark name by default, you can add it to `jobs` field in `./bench.config.js`.
 
+## Dashboard data
+
+The Dashboard data workflow publishes summaries to the `data` branch after Scheduled Bench completes and every 30 minutes to pick up late CI results. Changes to the generator on `main` trigger a full rebuild. You can also run the workflow manually and select `rebuild` to regenerate everything from raw results.
+
+- `dashboard/daily.json` and `dashboard/commits.json` contain the default charts for the last 365 calendar days ending on the latest benchmark date and the latest 500 Rspack commits, respectively. Each metric array follows the order of `runs`, with `null` for missing values.
+- `dashboard/metadata.json` lists runs and available metrics. Files under `dashboard/details/{daily,commits}/` contain all metrics for one configuration, indexed by date or SHA. Daily details include older dates.
+- `dashboard/sources.json` tracks Git tree IDs for incremental updates. The workflow also maintains `history/` for the current dashboard.
+
+To generate a local preview, use a fresh data checkout and a Rspack checkout on `main` with at least 500 commits.
+
+```sh
+git clone --depth=1 --filter=blob:none --sparse --branch data https://github.com/web-infra-dev/rspack-ecosystem-benchmark.git .data
+git -C .data sparse-checkout set dashboard history
+node bin/dashboard.js .data ../rspack --rebuild
+```
+
+Omit `--rebuild` to reuse published summaries.
+
 ## License
 
 MIT licensed.

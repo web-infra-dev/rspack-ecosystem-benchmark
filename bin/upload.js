@@ -2,7 +2,6 @@ import { readFile, writeFile, readdir, mkdir, copyFile } from "fs/promises";
 import { existsSync } from "fs";
 import { resolve, join } from "path";
 import { fileURLToPath } from "url";
-import { writeHistory } from "./history.js";
 import { runCommand, dirExist, formatDate } from "../lib/utils.js";
 
 const [, , token, sha] = process.argv;
@@ -61,7 +60,7 @@ async function appendRspackBuildInfo() {
 	await runCommand("git", ["pull", "--rebase"]);
 	// Git 2.34 defaults to non-cone mode, which drops root files when setting directories.
 	await runCommand("git", ["sparse-checkout", "init", "--cone"]);
-	await runCommand("git", ["sparse-checkout", "set", relativePath, ...(storeByDate ? ["history"] : [])]);
+	await runCommand("git", ["sparse-checkout", "set", relativePath]);
 
 	console.log("== copy output files ==");
 	if (!(await dirExist(storeDir))) {
@@ -85,15 +84,7 @@ async function appendRspackBuildInfo() {
 		console.log("== update build-info.json ==");
 		process.chdir(rspackDir);
 		await appendRspackBuildInfo();
-		console.log("== update dashboard history ==");
 		paths.push("index.txt", "build-info.json");
-		try {
-			await writeHistory(dataDir, join(dataDir, "history"), dataTag);
-			paths.push("history/*.json");
-		} catch (error) {
-			// The dashboard can still load the individual results.
-			console.warn("Could not refresh dashboard history", error);
-		}
 	}
 	process.chdir(dataDir);
 
