@@ -59,27 +59,27 @@ async function appendRspackBuildInfo() {
 	await runCommand("git", ["remote", "set-url", "origin", repoUrl]);
 	await runCommand("git", ["reset", "--hard", "origin/data"]);
 	await runCommand("git", ["pull", "--rebase"]);
+	// Git 2.34 defaults to non-cone mode, which drops root files when setting directories.
+	await runCommand("git", ["sparse-checkout", "init", "--cone"]);
 	await runCommand("git", ["sparse-checkout", "set", relativePath, ...(storeByDate ? ["history"] : [])]);
 
 	console.log("== copy output files ==");
-	const indexFile = resolve(dataDir, "index.txt");
-	const files = new Set((await readFile(indexFile, "utf-8")).split("\n"));
-	files.delete("");
-
 	if (!(await dirExist(storeDir))) {
 		await mkdir(storeDir, { recursive: true });
 	}
 	const outputFiles = await readdir(outputDir);
 	for (const item of outputFiles) {
-		if (item.endsWith(".json")) {
-			files.add(`${dataTag}/${item}`);
-		}
 		await copyFile(resolve(outputDir, item), resolve(storeDir, item));
 	}
 
 	const paths = [`${relativePath}/*.json`];
 	if (storeByDate) {
 		console.log("== update index.txt ==");
+		const indexFile = resolve(dataDir, "index.txt");
+		const files = new Set((await readFile(indexFile, "utf-8")).split("\n").filter(Boolean));
+		for (const item of outputFiles) {
+			if (item.endsWith(".json")) files.add(`${dataTag}/${item}`);
+		}
 		await writeFile(indexFile, Array.from(files, f => `${f}\n`).join("") + "\n");
 
 		console.log("== update build-info.json ==");
