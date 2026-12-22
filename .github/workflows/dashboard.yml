@@ -16,6 +16,8 @@ on:
     branches: [main]
     paths:
       - bin/dashboard.js
+      - bin/group-daily-results.js
+      - lib/daily.js
       - docs/binary.js
       - .github/workflows/dashboard.yml
 
@@ -57,9 +59,10 @@ jobs:
           if [[ "$REBUILD" == true ]]; then args+=(--rebuild); fi
           for attempt in 1 2 3; do
             node bin/dashboard.js .data .rspack "${args[@]}"
+            node bin/group-daily-results.js .data
             git -C .data add -- dashboard history
             if git -C .data diff --cached --quiet; then exit 0; fi
-            git -C .data commit -m "Update benchmark dashboard data"
+            git -C .data commit -q -m "Update benchmark dashboard data"
             if git -C .data push origin HEAD:data; then exit 0; fi
             # A benchmark or binary upload may have advanced data during generation.
             git -C .data fetch --depth=1 origin data

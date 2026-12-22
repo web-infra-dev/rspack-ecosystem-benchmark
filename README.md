@@ -191,6 +191,8 @@ interface Addon {
 
 ## Dashboard data
 
+Daily results on the `data` branch are grouped by month, for example `2026-08/2026-08-01/10000_production-mode.json`. The Dashboard data workflow moves any remaining top-level date directories and updates `index.txt` in the same commit. The CLI reads the paths from the index, so `compare` still accepts `YYYY-MM-DD` and `latest`. Commit results stay under `commits/`.
+
 The Dashboard data workflow publishes summaries to the `data` branch after Scheduled Bench completes and every 30 minutes to pick up late CI results. Changes to the generator on `main` trigger a full rebuild. You can also run the workflow manually and select `rebuild` to regenerate everything from raw results.
 
 - `dashboard/daily.json` and `dashboard/commits.json` contain the default charts for the last 365 calendar days ending on the latest benchmark date and the latest 500 Rspack commits, respectively. Each metric array follows the order of `runs`, with `null` for missing values.
