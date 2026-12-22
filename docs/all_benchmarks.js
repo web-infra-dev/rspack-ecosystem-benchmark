@@ -1,13 +1,14 @@
-import { cases, commitRuns, runData, unit } from "./data.js";
+import { count, details, metadata, unit } from "./data.js";
 import { $, icon, colors, latest, escapeText, commitControl, shell, showError } from "./ui.js";
 import { measurement, badge, plot, clearCharts } from "./chart.js";
 
 shell("all");
 commitControl();
 
-async function browse(runs) {
+function browse({ runs: commits, metrics }) {
+	const runs = commits.slice(-count);
 	latest(runs.at(-1), true);
-	const groups = ["rspack-build", "10000_development-mode", ...cases.filter(n => n !== "10000_development-mode")];
+	const groups = new Set(["rspack-build", "10000_development-mode", ...Object.keys(metrics)]);
 	const palette = { ms: colors[0], MB: colors[3], "%": colors[2] };
 	$("#content").innerHTML = `
  <div class="filters">
@@ -53,20 +54,25 @@ async function browse(runs) {
 	async function load(section) {
 		const name = section.dataset.name;
 		try {
-			const files = await Promise.all(runs.map(run => runData(run, name)));
-			const names = new Set(files.flatMap(file => Object.keys(file)));
+			const file = await details("commits", name);
+			const columns = new Map();
+			for (const metric of file.metrics) {
+				const values = file.values(runs, metric);
+				if (values.some(Number.isFinite)) columns.set(metric, values);
+			}
 			const grid = section.querySelector(".grid");
-			if (!names.size) {
+			if (!columns.size) {
 				section.dataset.empty = "true";
 				section.hidden = section.id !== select.value;
 				if (!$("#groups section:not([hidden])")) $("#no-results").hidden = false;
 			}
-			section.querySelector(".empty").textContent = names.size
+			section.querySelector(".empty").textContent = columns.size
 				? "No matching metrics."
 				: "No results for these commits.";
-			const ordered = name === "rspack-build" ? ["releaseSize", "size"].filter(key => names.has(key)) : names;
+			const ordered =
+				name === "rspack-build" ? ["releaseSize", "size"].filter(key => columns.has(key)) : columns.keys();
 			for (const metric of ordered) {
-				const values = files.map(file => file[metric]);
+				const values = columns.get(metric);
 				const axis = unit(metric),
 					color = palette[axis];
 				const label = metric === "size" ? "CI size" : metric === "releaseSize" ? "Release size" : metric;
@@ -90,16 +96,23 @@ async function browse(runs) {
 			}
 			filter(section);
 		} catch {
+			section.querySelector("small").textContent = "";
 			section.querySelector(".empty").innerHTML = "Could not fetch results. <button>Retry</button>";
 			section.querySelector("button").onclick = () => load(section);
+		} finally {
+			section.removeAttribute("aria-busy");
 		}
 	}
 	for (const name of groups) {
+		if (!metrics[name]) continue;
 		const section = document.createElement("section");
 		section.id = "group-" + (name === "rspack-build" ? "binary-size" : name.replace(/[^a-z0-9]+/gi, "-"));
 		const label = name === "rspack-build" ? "Binary size" : name;
 		section.dataset.name = name;
-		section.innerHTML = `<h2>${label} <small>Loading…</small></h2><div class="grid"></div><p class="empty"></p>`;
+		section.setAttribute("aria-busy", "true");
+		section.innerHTML = `<h2>${escapeText(
+			label
+		)} <small>Loading…</small></h2><div class="grid"></div><p class="empty"></p>`;
 		$("#groups").append(section);
 		select.add(new Option(label, section.id));
 		viewer.observe(section);
@@ -126,4 +139,4 @@ async function browse(runs) {
 	};
 }
 
-commitRuns().then(browse).catch(showError);
+metadata("commits").then(browse).catch(showError);

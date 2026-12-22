@@ -1,8 +1,13 @@
-import { cases, metrics, unit, runData } from "./data.js";
+import { metadata, metrics, unit } from "./data.js";
 import { $, icon, colors, latest, modal, dateLabel, escapeText, commitControl } from "./ui.js";
 import { measurement, badge, sparkline, clearCharts, plot } from "./chart.js";
 
 const day = 86400000;
+
+function visibleItems(group) {
+	return group.output ? group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr")) : group.items;
+}
+
 const metricNames = new Map([
 	["stats", "Build time"],
 	["exec", "Execution time"],
@@ -19,6 +24,7 @@ const configurations = [
 ];
 
 function rangeControl(allRuns, update) {
+	let history = allRuns;
 	const first = allRuns[0].date,
 		last = allRuns.at(-1).date;
 	const actions = $(".actions");
@@ -50,7 +56,8 @@ function rangeControl(allRuns, update) {
 		end.value = to;
 		showDates(button === custom);
 		// Filter by calendar date, then give each recorded run one slot on every chart.
-		update(allRuns.filter(run => run.date >= from && run.date <= to));
+		const source = button === custom ? history : allRuns;
+		update(source.filter(run => run.date >= from && run.date <= to));
 	}
 	for (const btn of actions.querySelectorAll("[data-days]")) {
 		btn.onclick = () => {
@@ -58,14 +65,23 @@ function rangeControl(allRuns, update) {
 			apply(from < first ? first : from, last, btn);
 		};
 	}
-	custom.onclick = () => {
+	custom.onclick = async () => {
 		showDates(form.hidden);
-		if (!form.hidden) start.focus();
+		if (form.hidden) return;
+		start.focus();
+		try {
+			const { runs } = await metadata("daily");
+			history = [...runs.filter(run => run.date < first), ...allRuns];
+			form.querySelector("[role=alert]").textContent = "";
+			start.min = end.min = history[0].date;
+		} catch {
+			form.querySelector("[role=alert]").textContent = "Older dates unavailable. Reopen Custom to retry.";
+		}
 	};
 	form.onsubmit = e => {
 		e.preventDefault();
 		const days = (Date.parse(end.value) - Date.parse(start.value)) / day + 1;
-		if (days < 1 || days > 365 || !allRuns.some(run => run.date >= start.value && run.date <= end.value)) {
+		if (days < 1 || days > 365 || !history.some(run => run.date >= start.value && run.date <= end.value)) {
 			form.querySelector("[role=alert]").textContent = "Select 1–365 days with at least one build.";
 			return;
 		}
@@ -93,7 +109,7 @@ function panel(group) {
  <div class="legend"></div><div class="charts"></div></section>`;
 }
 
-function updatePicker(group) {
+function updatePicker(group, catalog) {
 	const picker = group.el.querySelector("select");
 	if (!picker) return;
 	if (group.output) {
@@ -102,12 +118,7 @@ function updatePicker(group) {
 		picker.title = picker.selectedOptions[0].text;
 		return;
 	}
-	const available = new Set();
-	for (const series of group.items) {
-		for (const file of series.files) {
-			if (file) for (const key of Object.keys(file)) available.add(key);
-		}
-	}
+	const available = new Set(catalog ? group.items.flatMap(s => catalog[s.name] || []) : metrics);
 	const names = new Set([...metricNames.keys(), ...Array.from(available).sort(), group.metric]);
 	const options = [...names].filter(name => {
 		if (name === group.metric) return true;
@@ -126,9 +137,9 @@ function updatePicker(group) {
 	picker.title = picker.selectedOptions[0].text;
 }
 
-function card(group, i, runs, byCommit, loading) {
+function card(group, i, runs, byCommit) {
 	const production = group.items[1];
-	const values = production.files.map(file => file?.stats);
+	const values = production.stats;
 	const result = values.findLast(Number.isFinite);
 	const [value, suffix] = measurement(result, "ms");
 	const first = runs[values.findIndex(Number.isFinite)];
@@ -143,11 +154,13 @@ function card(group, i, runs, byCommit, loading) {
 		"jump"
 	)}</div>
  <div class="value">${value} <span>${suffix}</span></div>
- <div class="change">${first ? badge(trend) + " " + comparison : loading ? "Loading…" : "No results"}</div>
+ <div class="change">${first ? badge(trend) + " " + comparison : "No results"}</div>
  ${sparkline(trend)}</a>`;
 }
 
-export function dashboard(allRuns, byCommit) {
+export function dashboard(data) {
+	const { runs: allRuns, byCommit } = data;
+	const kind = byCommit ? "commits" : "daily";
 	const casesToShow = configurations.map(([id, title, prefix, suffix]) => {
 		const dev = prefix + "_development-mode" + suffix;
 		const prod = prefix + "_production-mode" + suffix;
@@ -184,10 +197,11 @@ export function dashboard(allRuns, byCommit) {
 	];
 	const comparison = { id: "comparison", title: "Custom comparison", items: [] };
 	const groups = [...casesToShow.flat(), ...binaries, comparison];
-	let runs,
+	let runs = allRuns,
 		relative = false,
+		loading = false,
 		version = 0,
-		loading = false;
+		catalog;
 
 	$("#content").innerHTML = `<div id="cards"></div>
  <div class="row trends"><h2>Performance trends</h2>
@@ -241,28 +255,18 @@ export function dashboard(allRuns, byCommit) {
 		legend.querySelectorAll(".edit").forEach((button, i) => (button.onclick = () => edit(items[i])));
 	}
 	function draw(group) {
+		if (loading) return;
 		const { el } = group;
-		const items = group.output
-			? group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr"))
-			: group.items;
+		const items = visibleItems(group);
 		el.hidden = !items.length;
 		const legend = el.querySelector(".legend"),
 			charts = el.querySelector(".charts");
 		clearCharts(charts);
 		if (!items.length) return;
-		for (const s of items) {
-			s.metric = group.metric || s.metric;
-			s.unit = unit(s.metric);
-			s.values = s.files.map(file => file?.[s.metric]);
-		}
 		renderLegend(group, legend, items);
 		const visible = items.filter(s => !s.hidden);
 		if (!visible.length) {
 			charts.innerHTML = '<p class="empty">Select a series to show its trend.</p>';
-			return;
-		}
-		if (loading && !visible.some(s => s.values.some(Number.isFinite))) {
-			charts.innerHTML = '<p class="empty">Loading results…</p>';
 			return;
 		}
 		// Only compare different units on a common scale when normalized.
@@ -272,17 +276,40 @@ export function dashboard(allRuns, byCommit) {
 		for (const set of sets) plot(charts, runs, set, { byCommit, relative });
 	}
 
+	// Keep the full catalog off the initial request path.
+	async function loadCatalog() {
+		const { metrics } = await metadata(kind);
+		if (!catalog) {
+			catalog = metrics;
+			for (const group of groups) updatePicker(group, catalog);
+		}
+		return catalog;
+	}
+
 	for (const group of groups) {
 		const el = $("#" + group.id);
 		group.el = el;
+		group.defaultMetric = group.metric;
 		const picker = el.querySelector("select");
-		if (picker)
+		if (picker) {
+			updatePicker(group);
+			if (!group.output) {
+				picker.onfocus = async () => {
+					if (catalog) return;
+					try {
+						await loadCatalog();
+					} catch {
+						// The built-in metric list remains usable if the catalog is unavailable.
+					}
+				};
+			}
 			picker.onchange = () => {
 				if (group.output) group.output = picker.value;
 				else group.metric = picker.value;
 				picker.title = picker.selectedOptions[0].text;
-				draw(group);
+				load(runs);
 			};
+		}
 		const btn = el.querySelector(".expand");
 		btn.onclick = () => {
 			const expanded = el.classList.toggle("expanded");
@@ -305,23 +332,29 @@ export function dashboard(allRuns, byCommit) {
 	);
 
 	function render() {
-		$("#cards").innerHTML = casesToShow.map(([build], i) => card(build, i, runs, byCommit, loading)).join("");
+		$("#cards").innerHTML = casesToShow.map(([build], i) => card(build, i, runs, byCommit)).join("");
 		if (byCommit) {
 			const last = runs.findLast((run, i) =>
-				casesToShow.some(([build]) => build.items.some(s => Number.isFinite(s.files[i]?.stats)))
+				casesToShow.some(([build]) => build.items.some(s => Number.isFinite(s.stats[i])))
 			);
 			latest(last || runs.at(-1), true, last ? "Latest result" : "Latest commit");
-		} else latest(runs.at(-1), false, runs.at(-1) === allRuns.at(-1) ? "Latest run" : "Last run in range");
-		for (const group of groups) {
-			if (!loading || !group.el.querySelector("option")) updatePicker(group);
-			draw(group);
-		}
+		} else latest(runs.at(-1), false, runs.at(-1).date === allRuns.at(-1).date ? "Latest run" : "Last run in range");
+		groups.forEach(draw);
 	}
-	function edit(current) {
+	async function edit(current) {
 		const series = comparison.items;
-		const available = byCommit
-			? cases
-			: [...new Set(runs.flatMap(run => [...run.names]))].filter(name => name !== "rspack-build").sort();
+		const status = $("#errors");
+		status.textContent = "Loading benchmarks…";
+		let options;
+		try {
+			options = await loadCatalog();
+		} catch {
+			status.innerHTML = "Could not load benchmarks. <button>Retry</button>";
+			status.querySelector("button").onclick = () => edit(current);
+			return;
+		}
+		status.replaceChildren();
+		const names = Object.keys(options).filter(name => name !== "rspack-build");
 		const dialog = modal(
 			current ? "Edit benchmark" : "Add benchmark",
 			`<form>
@@ -335,35 +368,18 @@ export function dashboard(allRuns, byCommit) {
 		const validate = () => {
 			submit.disabled = series.some(s => s !== current && s.name === select.value && s.metric === metric.value);
 		};
-		const names = current && !available.includes(current.name) ? [current.name, ...available] : available;
 		for (const name of names) select.add(new Option(name, name));
 		select.value =
 			current?.name ||
 			names.find(n => n === "arco-pro_development-mode" && !series.some(s => s.name === n)) ||
 			names.find(n => !series.some(s => s.name === n)) ||
 			names[0];
-		async function populate() {
-			const name = select.value;
-			const list = new Set(metrics);
-			function fill(selected) {
-				metric.replaceChildren(...[...list].map(m => new Option(m, m)));
-				metric.value = selected;
-				validate();
-			}
-			if (current) list.add(current.metric);
-			fill(current?.metric || "stats");
-			const samples = byCommit ? runs.slice(-12) : runs.filter(run => run.names.has(name)).slice(-2);
-			const files = await Promise.all(samples.map(run => runData(run, name).catch(() => ({}))));
-			if (name !== select.value || !dialog.open) return;
-			const found = new Set(files.flatMap(file => Object.keys(file)));
-			if (found.size) {
-				list.clear();
-				list.add("stats");
-				for (const key of [...found].sort()) list.add(key);
-				if (current?.name === name) list.add(current.metric);
-				list.add(metric.value);
-			}
-			fill(metric.value);
+		function populate() {
+			const list = new Set(["stats", ...options[select.value]]);
+			const selected = metric.value || current?.metric;
+			metric.replaceChildren(...[...list].map(m => new Option(m, m)));
+			metric.value = list.has(selected) ? selected : "stats";
+			validate();
 		}
 		select.onchange = populate;
 		metric.onchange = validate;
@@ -374,7 +390,7 @@ export function dashboard(allRuns, byCommit) {
 				dialog.close();
 				if (!series.length && comparison.el.classList.contains("expanded"))
 					comparison.el.querySelector(".expand").click();
-				draw(comparison);
+				load(runs);
 			};
 		dialog.querySelector("form").onsubmit = e => {
 			e.preventDefault();
@@ -384,53 +400,41 @@ export function dashboard(allRuns, byCommit) {
 			if (current) series.splice(series.indexOf(current), 1, next);
 			else series.push(next);
 			dialog.close();
-			load(runs);
-			comparison.el.scrollIntoView({ block: "nearest" });
+			load(runs).then(() => comparison.el.scrollIntoView({ block: "nearest" }));
 		};
 	}
 	$("#add").onclick = () => edit();
 	async function load(selection) {
 		const request = ++version;
-		const started = performance.now();
 		loading = true;
-		// Share run data across panels while keeping metric and series selection local.
-		const sources = new Map();
-		for (const group of groups) {
-			for (const s of group.items) {
-				if (!sources.has(s.name))
-					sources.set(s.name, selection === runs && s.files ? s.files : Array(selection.length).fill(null));
-				s.files = sources.get(s.name);
-			}
-		}
-		const items = [...sources];
 		runs = selection;
 		const status = $("#errors");
-		status.replaceChildren();
-		render();
+		status.textContent = "Loading results…";
 		let failed = false;
-		// Work newest-first in short batches so changing ranges promptly stops
-		// obsolete requests. Changing the metric only reads the loaded files.
-		const indices = selection.map((_, i) => i).reverse();
-		for (let offset = 0; offset < indices.length; offset += 10) {
-			await Promise.all(
-				indices.slice(offset, offset + 10).flatMap(i =>
-					items.map(async ([name, files]) => {
-						if (files[i]) return;
-						try {
-							const file = await runData(selection[i], name);
-							if (request === version) files[i] = file;
-						} catch {
-							failed = true;
-						}
-					})
-				)
-			);
-			if (request !== version) return;
-			if (offset + 10 < indices.length && performance.now() - started > 120) {
-				status.textContent = "Loading results · " + (offset + 10) + " / " + indices.length;
-				if (offset === 0 || offset % 50 === 0) render();
+		async function values(name, metric, custom = false) {
+			try {
+				return await data.values(selection, name, metric, custom);
+			} catch {
+				failed = true;
+				return Array(selection.length).fill(null);
 			}
 		}
+
+		async function loadSeries(group, series) {
+			const metric = group.metric || series.metric;
+			const custom = group === comparison || group.metric !== group.defaultMetric || group.output === "hmr";
+			const column = values(series.name, metric, custom);
+			// The summary cards always show build time, even after changing the chart metric.
+			const stats = group.kind === "Build" && metric !== "stats" ? values(series.name, "stats") : column;
+			const [result, buildTimes] = await Promise.all([column, stats]);
+			if (request !== version) return;
+			series.metric = metric;
+			series.unit = unit(metric);
+			series.values = result;
+			if (group.kind === "Build") series.stats = buildTimes;
+		}
+		await Promise.all(groups.flatMap(group => visibleItems(group).map(series => loadSeries(group, series))));
+		if (request !== version) return;
 		loading = false;
 		status.replaceChildren();
 		if (failed) {

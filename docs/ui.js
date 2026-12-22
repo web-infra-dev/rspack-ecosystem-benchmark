@@ -127,17 +127,4 @@ export function showError(error) {
 	$("#latest").textContent = error.message;
 	$("#content").innerHTML = "<button>Retry</button>";
 	$("#content button").onclick = () => location.reload();
-	if (!error.auth) return;
-	const dialog = modal(
-		"GitHub API access",
-		`<form>
- <p>Try again later or use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">read-only GitHub token</a> for public commits. The token is stored in this browser.</p>
- <label>Personal access token<input type="password" required autocomplete="off"/></label>
- <button class="primary">Retry with token</button></form>`
-	);
-	dialog.querySelector("form").onsubmit = e => {
-		e.preventDefault();
-		localStorage.setItem("GITHUB_TOKEN", dialog.querySelector("input").value.trim());
-		location.reload();
-	};
 }
