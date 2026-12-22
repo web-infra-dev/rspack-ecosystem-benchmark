@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { dailyDirectories } from "../lib/daily.js";
 import { binarySizes } from "../docs/binary.js";
 
 const [, , dataDir, rspackDir, option] = process.argv;
@@ -16,14 +17,15 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8",
 const commitPath = sha => `commits/${sha.slice(0, 2)}/${sha.slice(2)}`;
 
 // Tree IDs are available without downloading the blobs in a partial clone.
-// The daily index also contains older entries whose files no longer exist.
+// Keep the date as the cache key so moving its directory preserves cached results.
 const trees = new Map();
 for (const line of git(root, "ls-tree", "-dr", "HEAD").trimEnd().split("\n")) {
 	const [entry, path] = line.split("\t");
 	if (path) trees.set(path, entry.split(" ")[2]);
 }
 const builds = read(join(root, "build-info.json"));
-const dates = [...trees.keys()].filter(path => /^\d{4}-\d{2}-\d{2}$/.test(path)).sort();
+const dailyPaths = dailyDirectories(trees.keys());
+const dates = [...dailyPaths.keys()].sort();
 if (!dates.length) throw Error("No daily data found");
 const daily = dates.map(date => {
 	const sha = builds[date]?.commitSHA;
@@ -60,7 +62,7 @@ function track(key, inputs) {
 	sources[key] = dirs.map(path => trees.get(path)).join(":");
 	if (sources[key] !== previous[key]) for (const dir of dirs) paths.add(dir);
 }
-for (const { date, sha } of daily) track(date, [date, sha && commitPath(sha)]);
+for (const { date, sha } of daily) track(date, [dailyPaths.get(date), sha && commitPath(sha)]);
 for (const { sha } of commits) track(sha, [commitPath(sha)]);
 if (paths.size && git(root, "config", "--get", "--default", "false", "core.sparseCheckout").trim() === "true") {
 	execFileSync("git", ["sparse-checkout", "add", "--stdin"], { cwd: root, input: [...paths].join("\n") + "\n" });
@@ -135,7 +137,7 @@ async function aggregate(kind, runs) {
 			reusable.add(key);
 			continue;
 		}
-		const path = isDaily ? key : commitPath(key);
+		const path = isDaily ? dailyPaths.get(key) : commitPath(key);
 		if (!trees.has(path)) continue;
 		for (const [name, row] of await readRun(path, run.sha, isDaily)) {
 			if (!changes.has(name)) changes.set(name, new Map());

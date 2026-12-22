@@ -2,13 +2,14 @@ import { readFile, writeFile, readdir, mkdir, copyFile } from "fs/promises";
 import { existsSync } from "fs";
 import { resolve, join } from "path";
 import { fileURLToPath } from "url";
+import { dailyPath } from "../lib/daily.js";
 import { runCommand, dirExist, formatDate } from "../lib/utils.js";
 
 const [, , token, sha] = process.argv;
 const storeByDate = !sha;
 const GITHUB_ACTOR = process.env.GITHUB_ACTOR;
 const dataTag = storeByDate ? formatDate(+new Date()) : sha.slice(0, 8);
-const relativePath = storeByDate ? dataTag : join("commits", sha.slice(0, 2), sha.slice(2));
+const relativePath = storeByDate ? dailyPath(dataTag) : join("commits", sha.slice(0, 2), sha.slice(2));
 const repoUrl = `https://${GITHUB_ACTOR}:${token}@github.com/web-infra-dev/rspack-ecosystem-benchmark.git`;
 
 const rootDir = resolve(fileURLToPath(import.meta.url), "../..");
@@ -77,7 +78,7 @@ async function appendRspackBuildInfo() {
 		const indexFile = resolve(dataDir, "index.txt");
 		const files = new Set((await readFile(indexFile, "utf-8")).split("\n").filter(Boolean));
 		for (const item of outputFiles) {
-			if (item.endsWith(".json")) files.add(`${dataTag}/${item}`);
+			if (item.endsWith(".json")) files.add(`${relativePath}/${item}`);
 		}
 		await writeFile(indexFile, Array.from(files, f => `${f}\n`).join("") + "\n");
 
