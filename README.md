@@ -195,7 +195,9 @@ The Dashboard data workflow publishes summaries to the `data` branch after Sched
 
 - `dashboard/daily.json` and `dashboard/commits.json` contain the default charts for the last 365 calendar days ending on the latest benchmark date and the latest 500 Rspack commits, respectively. Each metric array follows the order of `runs`, with `null` for missing values.
 - `dashboard/metadata.json` lists runs and available metrics. Files under `dashboard/details/{daily,commits}/` contain all metrics for one configuration, indexed by date or SHA. Daily details include older dates.
-- `dashboard/sources.json` tracks Git tree IDs for incremental updates. The workflow also maintains `history/` for the current dashboard.
+- `dashboard/sources.json` tracks Git tree IDs for incremental updates. The workflow also maintains `history/` for older dashboard versions.
+
+The date and commit pages each load one summary for the default charts. Custom ranges and additional metrics can load metadata and per-configuration details on demand. The dashboard never fetches individual benchmark runs.
 
 To generate a local preview, use a fresh data checkout and a Rspack checkout on `main` with at least 500 commits.
 

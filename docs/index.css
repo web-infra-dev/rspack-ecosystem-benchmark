@@ -618,6 +618,10 @@ form .primary {
 	margin-top: 32px;
 	scroll-margin-top: 110px;
 }
+/* Keep offscreen groups out of the observer until the first charts have a height. */
+#groups section[aria-busy="true"]:not(#group-binary-size) {
+	min-height: 100vh;
+}
 #groups h2 {
 	margin-bottom: 15px;
 }
