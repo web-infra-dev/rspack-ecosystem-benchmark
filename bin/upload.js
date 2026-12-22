@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir, mkdir, copyFile } from "fs/promises";
 import { existsSync } from "fs";
 import { resolve, join } from "path";
 import { fileURLToPath } from "url";
+import { writeHistory } from "./history.js";
 import { runCommand, dirExist, formatDate } from "../lib/utils.js";
 
 const [, , token, sha] = process.argv;
@@ -58,7 +59,7 @@ async function appendRspackBuildInfo() {
 	await runCommand("git", ["remote", "set-url", "origin", repoUrl]);
 	await runCommand("git", ["reset", "--hard", "origin/data"]);
 	await runCommand("git", ["pull", "--rebase"]);
-	await runCommand("git", ["sparse-checkout", "set", relativePath]);
+	await runCommand("git", ["sparse-checkout", "set", relativePath, ...(storeByDate ? ["history"] : [])]);
 
 	console.log("== copy output files ==");
 	const indexFile = resolve(dataDir, "index.txt");
@@ -76,6 +77,7 @@ async function appendRspackBuildInfo() {
 		await copyFile(resolve(outputDir, item), resolve(storeDir, item));
 	}
 
+	const paths = [`${relativePath}/*.json`];
 	if (storeByDate) {
 		console.log("== update index.txt ==");
 		await writeFile(indexFile, Array.from(files, f => `${f}\n`).join("") + "\n");
@@ -83,14 +85,20 @@ async function appendRspackBuildInfo() {
 		console.log("== update build-info.json ==");
 		process.chdir(rspackDir);
 		await appendRspackBuildInfo();
+		console.log("== update dashboard history ==");
+		paths.push("index.txt", "build-info.json");
+		try {
+			await writeHistory(dataDir, join(dataDir, "history"), dataTag);
+			paths.push("history/*.json");
+		} catch (error) {
+			// The dashboard can still load the individual results.
+			console.warn("Could not refresh dashboard history", error);
+		}
 	}
 	process.chdir(dataDir);
 
 	console.log("== commit ==");
-	await runCommand(
-		"git",
-		storeByDate ? ["add", `${relativePath}/*.json`, "index.txt", "build-info.json"] : ["add", `${relativePath}/*.json`]
-	);
+	await runCommand("git", ["add", ...paths]);
 	try {
 		await runCommand("git", ["commit", "-m", `"add ${dataTag} results"`]);
 	} catch {}
