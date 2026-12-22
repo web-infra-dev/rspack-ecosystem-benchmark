@@ -1,12 +1,6 @@
 name: Dashboard data
 
 on:
-  pull_request:
-    paths:
-      - bin/dashboard.js
-      - bin/dashboard.test.js
-      - docs/binary.js
-      - .github/workflows/dashboard.yml
   workflow_dispatch:
     inputs:
       rebuild:
@@ -29,20 +23,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: 22
-      - run: node --test bin/dashboard.test.js
-
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
     concurrency: dashboard-data

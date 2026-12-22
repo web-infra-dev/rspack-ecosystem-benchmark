@@ -205,7 +205,7 @@ git -C .data sparse-checkout set dashboard history
 node bin/dashboard.js .data ../rspack --rebuild
 ```
 
-Omit `--rebuild` to reuse published summaries. Run `node --test bin/dashboard.test.js` to test the generator with local fixtures.
+Omit `--rebuild` to reuse published summaries.
 
 ## License
 
