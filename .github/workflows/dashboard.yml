@@ -1,0 +1,86 @@
+name: Dashboard data
+
+on:
+  pull_request:
+    paths:
+      - bin/dashboard.js
+      - bin/dashboard.test.js
+      - docs/binary.js
+      - .github/workflows/dashboard.yml
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild all summaries from raw benchmark results
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_run:
+    workflows: [Scheduled Bench]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - bin/dashboard.js
+      - docs/binary.js
+      - .github/workflows/dashboard.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 22
+      - run: node --test bin/dashboard.test.js
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency: dashboard-data
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 22
+      - name: Check out published summaries
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: data
+          path: .data
+          sparse-checkout: |
+            dashboard
+            history
+      - name: Fetch Rspack commit metadata
+        run: git clone --bare --filter=tree:0 --depth=500 --no-tags --branch main https://github.com/web-infra-dev/rspack.git .rspack
+      - name: Generate and publish summaries
+        env:
+          REBUILD: ${{ inputs.rebuild || github.event_name == 'push' }}
+        run: |
+          git -C .data config user.name "github-actions[bot]"
+          git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          args=()
+          if [[ "$REBUILD" == true ]]; then args+=(--rebuild); fi
+          for attempt in 1 2 3; do
+            node bin/dashboard.js .data .rspack "${args[@]}"
+            git -C .data add -- dashboard history
+            if git -C .data diff --cached --quiet; then exit 0; fi
+            git -C .data commit -m "Update benchmark dashboard data"
+            if git -C .data push origin HEAD:data; then exit 0; fi
+            # A benchmark or binary upload may have advanced data during generation.
+            git -C .data fetch --depth=1 origin data
+            git -C .data checkout --detach FETCH_HEAD
+          done
+          exit 1
