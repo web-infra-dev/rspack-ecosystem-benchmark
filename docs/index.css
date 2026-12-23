@@ -892,15 +892,10 @@ form .primary {
 		gap: 10px 12px;
 	}
 	.variant {
-		font-size: 11px;
+		display: none;
 	}
 }
 @media (min-width: 881px) and (max-width: 1050px) {
-	.kind {
-		font-size: 12px;
-		padding-left: 6px;
-		margin-left: 0;
-	}
 	.metric-select select {
 		width: 120px;
 	}
@@ -945,9 +940,6 @@ form .primary {
 	.case-grid,
 	.chart-pair {
 		grid-template-columns: 1fr;
-	}
-	.variant {
-		display: none;
 	}
 	.card h3 {
 		gap: 6px;
@@ -1220,7 +1212,7 @@ form .primary {
 		font-size: 10px;
 	}
 }
-@media (max-width: 460px) {
+@media (max-width: 520px), (min-width: 881px) and (max-width: 1150px) {
 	.panel h2:has(.kind) {
 		display: grid;
 		grid-template-columns: auto 1fr;

@@ -71,7 +71,7 @@ if (paths.size && git(root, "config", "--get", "--default", "false", "core.spars
 const defaults = new Map([["rspack-build", ["releaseSize", "size"]]]);
 for (const [prefix, suffix] of [
 	["10000", ""],
-	["arco-pro", ""],
+	["react-dashboard", ""],
 	["threejs", "_10x"],
 ]) {
 	const dev = prefix + "_development-mode" + suffix;

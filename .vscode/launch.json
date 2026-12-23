@@ -48,11 +48,11 @@
             "program": "node",
             "args": [
                 "--inspect-brk",
-                "${workspaceFolder}/cases/arco-pro/node_modules/@rspack/cli/bin/rspack",
+                "${workspaceFolder}/node_modules/@rspack/cli/bin/rspack.js",
                 "-c",
                 "rspack.config.js"
             ],
-            "cwd": "${workspaceFolder}/cases/arco-pro",
+            "cwd": "${workspaceFolder}/cases/react-dashboard",
             "presentation": {
                 "hidden": true
             }
