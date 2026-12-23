@@ -212,6 +212,18 @@ node bin/dashboard.js .data ../rspack --rebuild
 
 Omit `--rebuild` to reuse published summaries.
 
+### Backfill React Dashboard
+
+Use the [Scheduled Bench workflow](https://github.com/web-infra-dev/rspack-ecosystem-benchmark/actions/workflows/scheduled_bench.yml) with `backfill_end` and `backfill_days` (1–90). Leave `commit_id` empty. Preview the dates, Rspack commits, and job counts first, then remove `-f plan_only=true` to run the benchmarks.
+
+```sh
+gh workflow run scheduled_bench.yml -f backfill_end=2026-12-23 -f backfill_days=7 -f plan_only=true
+```
+
+The range includes the end date. Each day uses the Rspack commit recorded in `build-info.json`. If no daily run exists, the workflow selects the last commit on `main` by the end of that UTC day. It reuses the release binding for that exact commit when available and otherwise builds it from source.
+
+The workflow processes one date at a time, starting with the most recent. It adds only missing `react-dashboard_*` results to the daily history and records the measurement time, benchmark revision, and workflow run in `build-info.json`. Other cases, binary sizes, and per-commit results stay unchanged. A failed date does not stop the remaining dates. Dispatch the same range again to fill any gaps.
+
 ## License
 
 MIT licensed.

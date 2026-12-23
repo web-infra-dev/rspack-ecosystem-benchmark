@@ -1,4 +1,7 @@
 name: Scheduled Bench
+run-name: >-
+  ${{ inputs.backfill_end && format('React Dashboard {0} through {1} ({2} days)',
+  inputs.plan_only && 'preview' || 'backfill', inputs.backfill_end, inputs.backfill_days) || 'Scheduled Bench' }}
 
 on:
   schedule:
@@ -9,6 +12,17 @@ on:
         description: "the Commit to benchmark"
         required: false
         type: string
+      backfill_end:
+        description: "Backfill React Dashboard through this date (YYYY-MM-DD, inclusive)"
+        type: string
+      backfill_days:
+        description: "Number of days to backfill (1–90)"
+        type: number
+        default: 7
+      plan_only:
+        description: "Preview backfill dates and commits without running benchmarks"
+        type: boolean
+        default: false
 
 permissions:
   # Allow `scheduled_bench` to write to `data` branch
@@ -16,6 +30,7 @@ permissions:
 
 jobs:
   bench:
+    if: ${{ !inputs.backfill_end && !inputs.plan_only }}
     runs-on: [self-hosted, benchmark]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -47,3 +62,101 @@ jobs:
             echo "Some benchmark cases exceed the threshold, please visit the previous step for more information"
             exit 1
           fi
+
+  plan:
+    if: inputs.backfill_end || inputs.plan_only
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: data
+          path: .data
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /build-info.json
+          persist-credentials: false
+      - name: Select daily commits and missing jobs
+        id: plan
+        env:
+          COMMIT_ID: ${{ inputs.commit_id }}
+          BACKFILL_END: ${{ inputs.backfill_end }}
+          BACKFILL_DAYS: ${{ inputs.backfill_days }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node bin/backfill.js plan
+
+  backfill:
+    needs: plan
+    if: ${{ !inputs.plan_only && needs.plan.outputs.runs != '[]' }}
+    name: React Dashboard ${{ matrix.day.date }}
+    permissions:
+      contents: write
+      actions: read
+    runs-on: [self-hosted, benchmark]
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        day: ${{ fromJSON(needs.plan.outputs.runs) }}
+    env:
+      BACKFILL_RUN: ${{ toJSON(matrix.day) }}
+      RSPACK_SHA: ${{ matrix.day.sha }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/env
+      - name: Look up the release binding
+        id: binding
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node bin/backfill.js binding
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: steps.binding.outputs.run
+        id: download
+        continue-on-error: true
+        with:
+          repository: web-infra-dev/rspack
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.binding.outputs.run }}
+          name: bindings-x86_64-unknown-linux-gnu
+          path: .binding
+      - name: Build the daily Rspack commit
+        run: |
+          dir="${RSPACK_DIR:-.rspack}"
+          if [[ "${{ steps.download.outcome }}" == success && -s .binding/rspack.linux-x64-gnu.node ]]; then
+            node bin/cli.js build --ref "$RSPACK_SHA" --no-binding
+            cp .binding/rspack.linux-x64-gnu.node "$dir/crates/node_binding/"
+          else
+            node bin/cli.js build --ref "$RSPACK_SHA"
+          fi
+          test "$(git -C "$dir" rev-parse HEAD)" = "$RSPACK_SHA"
+          test -s "$dir/crates/node_binding/rspack.linux-x64-gnu.node"
+      - name: Run missing React Dashboard jobs
+        run: node bin/backfill.js bench
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: data
+          path: .data
+          sparse-checkout: ${{ matrix.day.path }}
+      - name: Publish daily results
+        env:
+          BACKFILL_DATE: ${{ matrix.day.date }}
+        run: |
+          git -C .data config user.name "github-actions[bot]"
+          git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            node bin/backfill.js publish
+            if git -C .data diff --cached --quiet; then exit 0; fi
+            git -C .data commit -m "Backfill React Dashboard for $BACKFILL_DATE"
+            if git -C .data push origin HEAD:data; then exit 0; fi
+            git -C .data fetch --depth=1 origin data
+            git -C .data checkout --detach FETCH_HEAD
+          done
+          exit 1
