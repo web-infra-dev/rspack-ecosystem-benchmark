@@ -144,7 +144,11 @@ jobs:
         with:
           ref: data
           path: .data
-          sparse-checkout: ${{ matrix.day.path }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /build-info.json
+            /index.txt
+            /${{ matrix.day.path }}/
       - name: Publish daily results
         env:
           BACKFILL_DATE: ${{ matrix.day.date }}
