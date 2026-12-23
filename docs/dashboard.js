@@ -19,7 +19,7 @@ const metricNames = new Map([
 ]);
 const configurations = [
 	["react-10k", "React 10K", "10000", ""],
-	["arco-pro", "Arco Pro", "arco-pro", ""],
+	["react-dashboard", "React Dashboard", "react-dashboard", ""],
 	["threejs", "Three.js ×10", "threejs", "_10x"],
 ];
 
@@ -371,7 +371,7 @@ export function dashboard(data) {
 		for (const name of names) select.add(new Option(name, name));
 		select.value =
 			current?.name ||
-			names.find(n => n === "arco-pro_development-mode" && !series.some(s => s.name === n)) ||
+			names.find(n => n === "react-dashboard_development-mode" && !series.some(s => s.name === n)) ||
 			names.find(n => !series.some(s => s.name === n)) ||
 			names[0];
 		function populate() {

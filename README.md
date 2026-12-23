@@ -66,6 +66,7 @@ Benchmark name is a string containing the case name and the addon names. A bench
 The benchmark case is the Rspack project in `cases` folder. It must contain `rspack.config.js` and `hmr.js`, the first one is the default config for Rspack, the next one is used to tell benchmark how to change file when hmr.
 
 - `10000` is a project with 10000 modules
+- `react-dashboard` is a snapshot of [React Dashboard](https://github.com/rstackjs/build-tools-performance/tree/b1e197416d660a85f1e5a5f5531b8c643384f65a/cases/react-dashboard) with 60 lazy routes, CSS Modules, and over 24,000 generated modules. The CLI generates the sources before warmup. Development builds compile all routes, and the HMR benchmark edits `src/app/Shell.tsx`.
 - `threejs` is a copy of three js
 - `bundled-threejs` imports the `three` package directly to benchmark large bundled-library builds
 

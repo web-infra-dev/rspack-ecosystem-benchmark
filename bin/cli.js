@@ -8,6 +8,7 @@ import { run, formatResultTable } from "../lib/index.js";
 import { isGitHubActions, dirExist } from "../lib/utils.js";
 import { getBinarySize } from "../lib/binary-size.js";
 import { compare } from "../lib/compare.js";
+import { ensureGenerated } from "../cases/react-dashboard/generate.mjs";
 import { generateCodeSplittingCase } from "../lib/gen-code-splitting-case.js";
 
 $.verbose = true;
@@ -129,6 +130,10 @@ if (!command || command === "bench") {
 
 	const shardSize = Math.ceil(jobs.length / totalShards);
 	const shardJobs = jobs.slice(shardSize * (currentIndex - 1), shardSize * currentIndex);
+
+	if (shardJobs.some(job => job.startsWith("react-dashboard_"))) {
+		ensureGenerated();
+	}
 
 	await mkdir(benchmarkDirectory, { recursive: true });
 	let bindingSize = await getBinarySize(rspackDirectory);
