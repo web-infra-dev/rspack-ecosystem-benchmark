@@ -35,6 +35,7 @@ export const dateLabel = (date, year = false) =>
 export const commitLink = sha => "https://github.com/web-infra-dev/rspack/commit/" + sha;
 
 export function shell(page) {
+	const commitQuery = new URLSearchParams(location.search).has("per_page") ? "?per_page=" + count : "";
 	const pages = [
 		["date", "calendar", "index", "By date"],
 		["commit", "commit", "by_commits", "By commit"],
@@ -46,9 +47,9 @@ export function shell(page) {
  <nav>${pages
 		.map(
 			([id, symbol, path, text]) =>
-				`<a href="./${path}.html${id !== "date" && location.search ? "?per_page=" + count : ""}" ${
-					page === id ? 'aria-current="page"' : ""
-				}>${icon(symbol)}${text}</a>`
+				`<a href="./${path}.html${id === "date" ? "" : commitQuery}" ${page === id ? 'aria-current="page"' : ""}>${icon(
+					symbol
+				)}${text}</a>`
 		)
 		.join("")}</nav>
  <a class="github" aria-label="GitHub repository" href="https://github.com/web-infra-dev/rspack-ecosystem-benchmark" target="_blank" rel="noopener">

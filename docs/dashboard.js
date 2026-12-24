@@ -18,13 +18,13 @@ const metricNames = new Map([
 	["array buffers memory", "Array buffers"],
 ]);
 const configurations = [
-	["react-10k", "React 10K", "10000", ""],
 	["react-dashboard", "React Dashboard", "react-dashboard", ""],
+	["react-10k", "React 10K", "10000", ""],
 	["threejs", "Three.js ×10", "threejs", "_10x"],
 ];
 
-function rangeControl(allRuns, update) {
-	let history = allRuns;
+async function rangeControl(allRuns, update) {
+	let dailyRuns = allRuns;
 	const first = allRuns[0].date,
 		last = allRuns.at(-1).date;
 	const actions = $(".actions");
@@ -43,7 +43,7 @@ function rangeControl(allRuns, update) {
 	const form = $("#dates"),
 		custom = $("#custom"),
 		[start, end] = form.querySelectorAll("input");
-	const buttons = actions.querySelectorAll("button");
+	const buttons = [...actions.querySelectorAll("button")];
 
 	function showDates(open) {
 		form.hidden = !open;
@@ -55,9 +55,21 @@ function rangeControl(allRuns, update) {
 		start.value = from;
 		end.value = to;
 		showDates(button === custom);
+
+		const url = new URL(location.href);
+		if (button === custom) {
+			url.searchParams.delete("days");
+			url.searchParams.set("from", from);
+			url.searchParams.set("to", to);
+		} else {
+			url.searchParams.delete("from");
+			url.searchParams.delete("to");
+			url.searchParams.set("days", button.dataset.days);
+		}
+		history.replaceState(history.state, "", url);
+
 		// Filter by calendar date, then give each recorded run one slot on every chart.
-		const source = button === custom ? history : allRuns;
-		update(source.filter(run => run.date >= from && run.date <= to));
+		update(dailyRuns.filter(run => run.date >= from && run.date <= to));
 	}
 	for (const btn of actions.querySelectorAll("[data-days]")) {
 		btn.onclick = () => {
@@ -65,29 +77,53 @@ function rangeControl(allRuns, update) {
 			apply(from < first ? first : from, last, btn);
 		};
 	}
-	custom.onclick = async () => {
+	async function loadHistory() {
+		try {
+			const { runs } = await metadata("daily");
+			dailyRuns = [...runs.filter(run => run.date < first), ...allRuns];
+			form.querySelector("[role=alert]").textContent = "";
+			start.min = end.min = dailyRuns[0].date;
+			return true;
+		} catch {
+			form.querySelector("[role=alert]").textContent = "Older dates unavailable. Reopen Custom to retry.";
+			return false;
+		}
+	}
+	custom.onclick = () => {
 		showDates(form.hidden);
 		if (form.hidden) return;
 		start.focus();
-		try {
-			const { runs } = await metadata("daily");
-			history = [...runs.filter(run => run.date < first), ...allRuns];
-			form.querySelector("[role=alert]").textContent = "";
-			start.min = end.min = history[0].date;
-		} catch {
-			form.querySelector("[role=alert]").textContent = "Older dates unavailable. Reopen Custom to retry.";
-		}
+		loadHistory();
 	};
+	function applyCustom() {
+		const days = (end.valueAsNumber - start.valueAsNumber) / day + 1;
+		if (!form.checkValidity() || days < 1 || days > 365) return false;
+		if (!dailyRuns.some(run => run.date >= start.value && run.date <= end.value)) return false;
+		apply(start.value, end.value, custom);
+		return true;
+	}
 	form.onsubmit = e => {
 		e.preventDefault();
-		const days = (Date.parse(end.value) - Date.parse(start.value)) / day + 1;
-		if (days < 1 || days > 365 || !history.some(run => run.date >= start.value && run.date <= end.value)) {
+		if (!applyCustom()) {
 			form.querySelector("[role=alert]").textContent = "Select 1–365 days with at least one build.";
-			return;
 		}
-		apply(start.value, end.value, custom);
 	};
-	actions.querySelector('[data-days="180"]').click();
+
+	const params = new URLSearchParams(location.search);
+	start.value = params.get("from") || "";
+	end.value = params.get("to") || "";
+	if (start.value && end.value) {
+		const olderDates = loadHistory();
+		if (start.value < first) {
+			const loaded = await olderDates;
+			// A preset selected while metadata was loading takes precedence.
+			if (actions.querySelector('[aria-pressed="true"]')) return;
+			if (!loaded) throw Error("Could not load older dates.");
+		}
+		if (applyCustom()) return;
+	}
+	const preset = buttons.find(btn => btn.dataset.days === params.get("days"));
+	(preset || actions.querySelector('[data-days="30"]')).click();
 }
 
 function item(name, label, color, metric = "stats") {
@@ -446,5 +482,5 @@ export function dashboard(data) {
 	if (byCommit) {
 		commitControl();
 		load(allRuns);
-	} else rangeControl(allRuns, load);
+	} else return rangeControl(allRuns, load);
 }
