@@ -2760,7 +2760,26 @@
     "commitSHA": "6c2dd3d2327cac197adaea5a1882c0401e1364c3"
   },
   "2026-12-10": {
-    "commitSHA": "ac770e15e579f81ee68917326208c3fe99b24c0d"
+    "commitSHA": "ac770e15e579f81ee68917326208c3fe99b24c0d",
+    "backfills": [
+      {
+        "measuredAt": "2026-12-24T13:28:34.784Z",
+        "benchmarkSHA": "acce805242a50f153f9384b9ea8b93ef5438a6e7",
+        "run": "https://github.com/web-infra-dev/rspack-ecosystem-benchmark/actions/runs/51586306684",
+        "jobs": [
+          "react-dashboard_development-mode",
+          "react-dashboard_development-mode_hmr",
+          "react-dashboard_production-mode",
+          "react-dashboard_production-mode_source-map",
+          "react-dashboard_production-mode_source-map_persistent-cold",
+          "react-dashboard_production-mode_source-map_persistent-hot",
+          "react-dashboard_production-mode_persistent-cold",
+          "react-dashboard_production-mode_persistent-hot",
+          "react-dashboard_production-mode_traverse-chunk-modules",
+          "react-dashboard_production-mode_generate-package-json-webpack-plugin"
+        ]
+      }
+    ]
   },
   "2026-12-11": {
     "commitSHA": "b4543a98dccd9e1890b5bf13e70df4fd31fb1535",
