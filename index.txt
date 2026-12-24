@@ -19165,3 +19165,13 @@
 2026-11/2026-11-20/react-dashboard_production-mode_persistent-hot.json
 2026-11/2026-11-20/react-dashboard_production-mode_traverse-chunk-modules.json
 2026-11/2026-11-20/react-dashboard_production-mode_generate-package-json-webpack-plugin.json
+2026-11/2026-11-19/react-dashboard_development-mode.json
+2026-11/2026-11-19/react-dashboard_development-mode_hmr.json
+2026-11/2026-11-19/react-dashboard_production-mode.json
+2026-11/2026-11-19/react-dashboard_production-mode_source-map.json
+2026-11/2026-11-19/react-dashboard_production-mode_source-map_persistent-cold.json
+2026-11/2026-11-19/react-dashboard_production-mode_source-map_persistent-hot.json
+2026-11/2026-11-19/react-dashboard_production-mode_persistent-cold.json
+2026-11/2026-11-19/react-dashboard_production-mode_persistent-hot.json
+2026-11/2026-11-19/react-dashboard_production-mode_traverse-chunk-modules.json
+2026-11/2026-11-19/react-dashboard_production-mode_generate-package-json-webpack-plugin.json
