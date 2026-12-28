@@ -190,6 +190,21 @@ interface Addon {
 3. try run `RSPACK_DIR=<your-rspack-path> node bin/cli.js bench <case>_<your addons>` to test
 4. if you want to run some benchmark name by default, you can add it to `jobs` field in `./bench.config.js`.
 
+## Build instructions
+
+The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. Select this metric in either **Build** chart on the date dashboard. The axis shows billions of instructions (G instr). Check the native build time chart to see whether a drop in instruction count also made the build faster.
+
+Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
+
+Each daily result is the median of three fresh processes. If the sample coefficient of variation exceeds 0.2%, the collector runs twice more and checks all five samples. A failed build, an output mismatch against a native production build, an invalid profile or persistent instability leaves a gap for that case. The raw result stores the counts in `samples` and the coefficient as a fraction in `cv`.
+
+To collect the metric locally, build Rspack first. The collector runs on Linux x64 and requires Node.js 22 with headers, GCC, curl and dpkg-deb. The first command prepares the fixtures, package links and native results. The second uses a temporary, checksum-verified Valgrind 3.24.0 installation and updates the two local result files.
+
+```sh
+node bin/cli.js bench --job 10000_production-mode --job react-dashboard_production-mode
+bash bin/instructions.sh
+```
+
 ## Dashboard data
 
 Daily results on the `data` branch are grouped by month, for example `2026-08/2026-08-01/10000_production-mode.json`. The Dashboard data workflow moves any remaining top-level date directories and updates `index.txt` in the same commit. The CLI reads the paths from the index, so `compare` still accepts `YYYY-MM-DD` and `latest`. Commit results stay under `commits/`.

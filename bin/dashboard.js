@@ -175,7 +175,11 @@ async function aggregate(kind, runs) {
 		const metrics = metricNames(ids, rows);
 		catalog[name] = metrics;
 		write(file, { [axis]: ids, metrics: columns(ids, rows, metrics) });
-		if (defaults.has(name)) cases[name] = columns(recentKeys, rows, defaults.get(name));
+		if (defaults.has(name)) {
+			const selected = [...defaults.get(name)];
+			if (isDaily && metrics.includes("build instructions")) selected.push("build instructions");
+			cases[name] = columns(recentKeys, rows, selected);
+		}
 		if (isDaily) {
 			const dates = ids.filter(date => date >= start);
 			if (dates.length) {

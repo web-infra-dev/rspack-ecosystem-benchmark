@@ -33,6 +33,11 @@ jobs:
           result=$(node bin/cli.js compare --base latest --current current)
           echo "$result"
           echo "diff-result=${result//$'\n'/'@@'}" >> $GITHUB_OUTPUT
+      - name: Collect Build instructions
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        timeout-minutes: 35
+        run: bash bin/instructions.sh
       - name: Setup git user
         run: |
           git config --global user.name "github-actions[bot]"
