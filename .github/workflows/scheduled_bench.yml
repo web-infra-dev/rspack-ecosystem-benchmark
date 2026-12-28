@@ -1,7 +1,8 @@
 name: Scheduled Bench
 run-name: Backfill build instructions for Dec 21–27
 on:
-  workflow_dispatch:
+  push:
+    branches: [chenjiahan/backfill-instructions-20261221]
 
 permissions:
   contents: write
