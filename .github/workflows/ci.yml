@@ -24,10 +24,12 @@ jobs:
             echo '{"stats":{"median":1234},"rss memory":{"median":123456}}' > "output/${name}_production-mode.json"
           done
       - name: Run collector
-        timeout-minutes: 35
-        run: bash bin/instructions.sh
+        timeout-minutes: 23
+        run: |
+          bash bin/instructions.sh 2>&1 | tee "$RUNNER_TEMP/collector.log"
+          test "$(grep -c 'Using Valgrind-3.24.0' "$RUNNER_TEMP/collector.log")" -eq 2
       - name: Check results
         if: always()
         run: |
           cat output/*.json
-          jq -e -s 'length == 2 and all(.[]; .stats.median == 1234 and ."rss memory".median == 123456 and ."build instructions".median > 1000000000 and ."build instructions".count >= 3)' output/*.json
+          jq -e -s 'length == 2 and all(.[]; .stats.median == 1234 and ."rss memory".median == 123456 and ."build instructions".median > 1000000000 and ."build instructions".count == 1 and (."build instructions".samples == [."build instructions".median]) and (."build instructions" | has("cv") | not))' output/*.json
