@@ -117,6 +117,7 @@ export function summary(kind) {
 		);
 		return {
 			byCommit,
+			hasMetric: (name, metric) => Boolean(cases[name]?.[metric]),
 			runs: byCommit ? runs.slice(-count) : runs,
 			async values(selection, name, metric, custom) {
 				const column = cases[name]?.[metric];
@@ -131,6 +132,7 @@ export function summary(kind) {
 }
 
 export function unit(metric) {
+	if (metric === "build instructions") return "instructions";
 	if (/^(size|releaseSize)$| (size|memory)$/.test(metric)) return "MB";
 	if (metric.endsWith(" cache") && !metric.startsWith("rspack.cache")) return "%";
 	return "ms";

@@ -9,6 +9,10 @@ export function measurement(value, unit, precise = false) {
 			unit = "KB";
 		} else unit = "B";
 	}
+	if (unit === "instructions") {
+		value /= 1e9;
+		unit = "G instr";
+	}
 	if (unit === "ms" && value >= 10000) {
 		value /= 1000;
 		unit = "s";
@@ -55,12 +59,12 @@ function line(points, color, floor, mini, endpoint = true) {
 }
 
 // Keep gaps when a particular metric is missing from several recorded runs.
-function seriesPath(values, x, y, color, floor, mini, connect = false) {
+function seriesPath(values, x, y, color, floor, mini, maxStep = 3) {
 	const segments = [];
 	let previous;
 	values.forEach((v, i) => {
 		if (!Number.isFinite(v)) return;
-		if (previous === undefined || (!connect && i - previous > 3)) segments.push([]);
+		if (previous === undefined || i - previous > maxStep) segments.push([]);
 		segments.at(-1).push([x(i), y(v)]);
 		previous = i;
 	});
@@ -123,6 +127,9 @@ export function plot(container, runs, series, { relative = false, small = false,
 	if (unit === "MB") {
 		divisor = maximum >= 1e6 ? 1e6 : maximum >= 1e3 ? 1000 : 1;
 		suffix = divisor === 1e6 ? "MB" : divisor === 1000 ? "KB" : "B";
+	} else if (unit === "instructions") {
+		divisor = 1e9;
+		suffix = "G instr";
 	} else if (unit === "ms" && maximum >= 10000) {
 		divisor = 1000;
 		suffix = "s";
@@ -170,7 +177,11 @@ export function plot(container, runs, series, { relative = false, small = false,
 			grid +
 			(small ? "" : dates) +
 			rows
-				.map(row => seriesPath(row.points, x, y, row.color, floor, small, !byCommit && row.metric === "size"))
+				.map(row => {
+					// Failed or unstable instruction samples must stay visible as gaps.
+					const maxStep = row.unit === "instructions" ? 1 : !byCommit && row.metric === "size" ? Infinity : 3;
+					return seriesPath(row.points, x, y, row.color, floor, small, maxStep);
+				})
 				.join("") +
 			'<g class="cursor"></g>';
 		cursor = svg.lastElementChild;
