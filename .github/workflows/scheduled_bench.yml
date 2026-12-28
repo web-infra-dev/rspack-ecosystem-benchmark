@@ -1,70 +1,54 @@
 name: Scheduled Bench
-run-name: Backfill build instructions for Dec 21–27
+run-name: Backfill build instructions for Nov 19 through Dec 20
 on:
   push:
-    branches: [chenjiahan/backfill-instructions-20261221]
-
+    branches: [chenjiahan/backfill-instructions-20261119]
 permissions:
   contents: write
-
 jobs:
   instructions:
-    name: Build instructions ${{ matrix.date }}
+    name: Build instructions from ${{ matrix.end }}
     runs-on: [self-hosted, benchmark]
-    timeout-minutes: 65
+    timeout-minutes: 220
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        date: ["2026-12-27", "2026-12-26", "2026-12-25", "2026-12-24", "2026-12-23", "2026-12-22", "2026-12-21"]
-    env:
-      DAY: ${{ matrix.date }}
+        include:
+          - { end: "2026-12-20", days: 6 }
+          - { end: "2026-12-14", days: 5 }
+          - { end: "2026-12-09", days: 5 }
+          - { end: "2026-12-04", days: 5 }
+          - { end: "2026-11-29", days: 5 }
+          - { end: "2026-11-24", days: 6 }
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           persist-credentials: false
+      - uses: ./.github/actions/env
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           ref: data
           path: .data
-          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /build-info.json
-            /2026-12/${{ matrix.date }}/
-      - uses: ./.github/actions/env
-      - name: Check daily commit and inputs
-        id: plan
-        run: node bin/instruction-week.js plan
-      - name: Build release from daily SHA
-        if: steps.plan.outputs.sha
+            2026-11
+            2026-12
+      - name: Collect and publish each date
         env:
-          SHA: ${{ steps.plan.outputs.sha }}
-        run: |
-          node bin/cli.js build --ref "$SHA"
-          dir="$(realpath "${RSPACK_DIR:-.rspack}")"
-          test "$(git -C "$dir" rev-parse HEAD)" = "$SHA"
-          stat -c "%s %n" "$dir/crates/node_binding/rspack.linux-x64-gnu.node"
-          mkdir -p node_modules/@rspack
-          ln -nsf "$dir/packages/rspack" node_modules/@rspack/core
-          ln -nsf "$dir/packages/rspack-cli" node_modules/@rspack/cli
-          node --input-type=module -e 'import { ensureGenerated } from "./cases/react-dashboard/generate.mjs"; ensureGenerated()'
-      - name: Collect Build instructions
-        if: steps.plan.outputs.sha
-        timeout-minutes: 25
-        run: bash bin/instructions.sh
-      - name: Merge counts into the existing archive
-        if: steps.plan.outputs.sha
-        env:
-          SHA: ${{ steps.plan.outputs.sha }}
+          END_DAY: ${{ matrix.end }}
+          NUM_DAYS: ${{ matrix.days }}
         run: |
           git -C .data config user.name "github-actions[bot]"
           git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for attempt in 1 2 3 4 5; do
-            git -C .data fetch --depth=1 origin data
-            git -C .data checkout --detach FETCH_HEAD
-            node bin/instruction-week.js publish
-            if git -C .data diff --cached --quiet; then exit 0; fi
-            git -C .data commit -m "Backfill build instructions for $DAY ($SHA)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            if git -C .data push origin HEAD:data; then exit 0; fi
+          node --input-type=module -e 'import { ensureGenerated } from "./cases/react-dashboard/generate.mjs"; ensureGenerated()'
+          failed=()
+          for ((i=0; i<NUM_DAYS; i++)); do
+            day=$(date -u -d "$END_DAY $i days ago" +%F)
+            echo "::group::$day"
+            if ! DAY="$day" bash bin/measure-date.sh; then
+              failed+=("$day")
+              echo "::error::Backfill failed for $day"
+            fi
+            echo "::endgroup::"
           done
-          exit 1
+          if (( ${#failed[@]} )); then echo "Failed: ${failed[*]}"; exit 1; fi
