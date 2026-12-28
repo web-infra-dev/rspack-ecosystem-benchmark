@@ -18248,6 +18248,7 @@
 2026-12/2026-12-03/bundled-threejs_production-mode.json
 2026-12/2026-12-03/large-dyn-imports_development-mode.json
 2026-12/2026-12-03/large-dyn-imports_production-mode.json
+2026-12/2026-12-03/react-dashboard_production-mode.json
 2026-12/2026-12-03/rspack-build.json
 2026-12/2026-12-03/threejs_development-mode_10x.json
 2026-12/2026-12-03/threejs_development-mode_10x_hmr.json
