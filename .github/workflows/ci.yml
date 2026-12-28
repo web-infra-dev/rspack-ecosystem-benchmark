@@ -1,60 +1,33 @@
-name: CI
-
+name: Check daily instruction collection
 on:
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_name != 'main' }}
-
+  push:
+    branches: [chenjiahan/check-build-instructions]
+permissions:
+  contents: read
 jobs:
-  get-runner-labels:
-    name: Get Runner Labels
-    uses: ./.github/workflows/get-runner-labels.yml
-
-  prepare-binding:
-    name: Prepare Rspack Binding
-    needs: [get-runner-labels]
-    runs-on: ${{ fromJSON(needs.get-runner-labels.outputs.LINUX_RUNNER_LABELS) }}
+  collect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Init env
-        uses: ./.github/actions/env
-      - uses: ./.github/actions/prepare-rspack-binding
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          path: ${{ env.RSPACK_DIR }}
-
-  bench:
-    needs: prepare-binding
-    runs-on: [self-hosted, benchmark]
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        shardIndex: [1]
-        shardTotal: [1]
-      fail-fast: false
-    steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Init env
-        uses: ./.github/actions/env
-      - uses: ./.github/actions/build-rspack
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          path: ${{ env.RSPACK_DIR }}
-      - name: Run benchmark
-        run: node bin/cli.js bench --shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
-      - id: print-compare-results
-        name: Print compare results
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          node-version: 22.23.4
+      - name: Prepare fixtures and native results
         run: |
-          result=$(node bin/cli.js compare --base latest --current current)
-          echo "$result"
-          echo "diff-result=${result//$'\n'/'@@'}" >> $GITHUB_OUTPUT
-      - name: Check Threshold
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          node --input-type=module -e 'import { ensureGenerated } from "./cases/react-dashboard/generate.mjs"; ensureGenerated()'
+          mkdir output
+          for name in 10000 react-dashboard; do
+            echo '{"stats":{"median":1234},"rss memory":{"median":123456}}' > "output/${name}_production-mode.json"
+          done
+      - name: Run collector
+        timeout-minutes: 35
+        run: bash bin/instructions.sh
+      - name: Check results
+        if: always()
         run: |
-          result='${{ steps.print-compare-results.outputs.diff-result }}';
-          if [[ $result =~ "Threshold exceeded" ]]; then
-            echo "Some benchmark cases exceed the threshold, please visit the previous step for more information"
-            exit 1
-          fi
+          cat output/*.json
+          jq -e -s 'length == 2 and all(.[]; .stats.median == 1234 and ."rss memory".median == 123456 and ."build instructions".median > 1000000000 and ."build instructions".count >= 3)' output/*.json
