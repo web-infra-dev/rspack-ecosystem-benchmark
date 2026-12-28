@@ -89,6 +89,8 @@ config.plugins.push({apply(compiler){
 					"--callgrind-out-file=" + out + "/cg.%p"
 				);
 			if (!LOCAL) args.unshift(out + "/count", mode);
+			if (mode === "cg")
+				args.unshift("timeout", "-k", "5s", String(Math.min(570, Math.floor((deadline - Date.now()) / 1000) - 10)));
 			const env = {
 				...process.env,
 				CI: "true",
@@ -158,21 +160,29 @@ if (phase === "native") {
 						for (const extra of i % 2 ? [100000000, 0] : [0, 100000000]) await run("pmu", threads, extra, i + 10);
 				}
 		});
-} else if (phase === "callgrind" && VG_BIN) {
-	for (const name of ["bundled-threejs", ...jobs]) {
-		if (Date.now() + 30000 > deadline) break;
+} else if (phase === "callgrind") {
+	if (!VG_BIN) throw Error("Valgrind unavailable");
+	for (const [name, seq, estimate] of [
+		["threejs", [0, 0, 0], 165],
+		["10000", [0, 20000000, 20000000, 0], 95],
+		["react-dashboard", [0], 330],
+	]) {
+		let reserve = estimate * 1000;
+		if (Date.now() + reserve > deadline) {
+			console.log("Deferred for time budget", name);
+			continue;
+		}
 		await bench(name, async run => {
 			await run("native", "default", 0, -1);
-			const small = name === "bundled-threejs";
-			const seq = small ? [0, 20000000, 20000000, 0, 0, 20000000] : [0, 0, 0, 100000000, 0];
-			let last = 0;
 			for (const [i, extra] of seq.entries()) {
-				if (Date.now() + last * 1.2 + 10000 > deadline) break;
+				if (Date.now() + reserve > deadline) {
+					console.log("Deferred for time budget", name, i);
+					break;
+				}
 				const row = await run("cg", "fixed", extra, i);
-				last = row.elapsed;
-				if (PMU && i >= 1) break;
+				if (!row.match || row.compile <= extra) throw Error("invalid sample");
+				reserve = row.elapsed * 1.15 + 5000;
 			}
 		});
-		if (PMU && name === "10000") break;
 	}
 }

@@ -7,7 +7,7 @@ permissions:
 jobs:
   probe:
     runs-on: [self-hosted, benchmark]
-    timeout-minutes: 38
+    timeout-minutes: 24
     steps:
       - name: Check measurement support
         shell: bash
@@ -43,11 +43,10 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
           bash probe/setup.sh
-      - name: Native and PMU repeats
-        run: node probe/run.mjs native
-      - name: Callgrind repeats
-        if: always() && env.VG_BIN != ''
-        run: node probe/run.mjs callgrind
+      - name: Targeted Callgrind repeats
+        run: |
+          "$VG_BIN" --version | grep -Fx 'valgrind-3.24.0'
+          node probe/run.mjs callgrind
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
