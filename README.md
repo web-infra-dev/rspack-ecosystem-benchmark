@@ -196,6 +196,8 @@ The scheduled daily run collects **Build instructions** for `10000_production-mo
 
 The **Persistent cache** chart compares regular production builds with persistent caching disabled, a cold cache cleared before each run, and a hot cache reused after warmup with unchanged inputs. **Build time** uses Rspack’s stats. Switch to **Execution time** for the full CLI run, including startup and cache writes before exit.
 
+For cold and hot builds, the picker also offers **Cache hit rate** and **Cache reuse rate**. A hit means the lookup found a value. Reuse means the caller accepted it after validation. Each build sums Rspack’s `cacheInfo` counters across namespaces and divides hits or reuses by total lookups (`hits + misses`). The chart shows the median percentage across runs. Builds without cache counters or lookups have no rate.
+
 Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
 
 The collector runs Callgrind once per case each day and checks the output against a native production build. A failed build, an output mismatch or an invalid profile leaves a gap for that case. The raw result stores the single count in `samples` and uses it as the daily median.

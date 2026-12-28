@@ -4,7 +4,12 @@ import { measurement, badge, sparkline, clearCharts, plot } from "./chart.js";
 
 const day = 86400000;
 
+function isCacheRate(metric) {
+	return metric === "cache hit rate" || metric === "cache reuse rate";
+}
+
 function visibleItems(group) {
+	if (isCacheRate(group.metric)) return group.items.filter(s => s.name.includes("_persistent-"));
 	return group.output ? group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr")) : group.items;
 }
 
@@ -12,6 +17,8 @@ const metricNames = new Map([
 	["stats", "Build time"],
 	["build instructions", "Build instructions"],
 	["exec", "Execution time"],
+	["cache hit rate", "Cache hit rate"],
+	["cache reuse rate", "Cache reuse rate"],
 	["dist size", "Dist size"],
 	["rss memory", "RSS memory"],
 	["heap memory", "Heap memory"],
@@ -159,9 +166,9 @@ function updatePicker(group, catalog) {
 	const names = new Set([...metricNames.keys(), ...Array.from(available).sort(), group.metric]);
 	const options = [...names].filter(name => {
 		if (name === group.metric) return true;
-		if (name === "build instructions") return false;
+		if (group.kind === "Persistent cache") return name === "stats" || name === "exec" || isCacheRate(name);
+		if (name === "build instructions" || isCacheRate(name)) return false;
 		if (available.size && !available.has(name)) return false;
-		if (group.kind === "Persistent cache") return name === "stats" || name === "exec";
 		if (group.kind === "HMR") return name !== "dist size";
 		if (group.kind === "Memory") return name.endsWith(" memory");
 		return unit(name) !== "MB";
