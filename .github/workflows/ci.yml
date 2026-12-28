@@ -1,60 +1,33 @@
-name: CI
-
-on:
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_name != 'main' }}
-
+name: Instruction counter experiment
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  get-runner-labels:
-    name: Get Runner Labels
-    uses: ./.github/workflows/get-runner-labels.yml
-
-  prepare-binding:
-    name: Prepare Rspack Binding
-    needs: [get-runner-labels]
-    runs-on: ${{ fromJSON(needs.get-runner-labels.outputs.LINUX_RUNNER_LABELS) }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Init env
-        uses: ./.github/actions/env
-      - uses: ./.github/actions/prepare-rspack-binding
-        with:
-          path: ${{ env.RSPACK_DIR }}
-
-  bench:
-    needs: prepare-binding
+  probe:
     runs-on: [self-hosted, benchmark]
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        shardIndex: [1]
-        shardTotal: [1]
-      fail-fast: false
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Init env
-        uses: ./.github/actions/env
-      - uses: ./.github/actions/build-rspack
-        with:
-          path: ${{ env.RSPACK_DIR }}
-      - name: Run benchmark
-        run: node bin/cli.js bench --shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
-      - id: print-compare-results
-        name: Print compare results
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check measurement support
+        shell: bash
         run: |
-          result=$(node bin/cli.js compare --base latest --current current)
-          echo "$result"
-          echo "diff-result=${result//$'\n'/'@@'}" >> $GITHUB_OUTPUT
-      - name: Check Threshold
-        run: |
-          result='${{ steps.print-compare-results.outputs.diff-result }}';
-          if [[ $result =~ "Threshold exceeded" ]]; then
-            echo "Some benchmark cases exceed the threshold, please visit the previous step for more information"
-            exit 1
+          set -eu
+          grep -E '^(NAME|VERSION)=' /etc/os-release
+          uname -rm
+          lscpu | grep -E 'Model name|Hypervisor|CPU.s.:|Thread.s. per core' || true
+          nproc
+          cat /proc/sys/kernel/perf_event_paranoid /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max || true
+          command -v perf valgrind gcc python3 || true
+          perf stat -e instructions:u,cycles:u true || true
+          valgrind --version || true
+          python3 - <<'PY'
+          import ctypes,os,struct
+          libc=ctypes.CDLL(None,use_errno=True)
+          attr=struct.pack("IIQQQQQ",0,64,1,0,0,0,1|2|32|64).ljust(64,b'\0')
+          fd=libc.syscall(298,attr,0,-1,-1,0) if os.uname().machine=="x86_64" else -1
+          if fd<0: print("user instructions unavailable",os.strerror(ctypes.get_errno()))
+          else: print("user instructions available");os.close(fd)
+          PY
+          if [[ -n "${PNPM_CACHE:-}" && -d "$PNPM_CACHE/rspack/.git" ]]; then
+            git -C "$PNPM_CACHE/rspack" rev-parse HEAD
+            ls "$PNPM_CACHE/rspack/crates/node_binding/"*.node | xargs -n1 basename || true
           fi
