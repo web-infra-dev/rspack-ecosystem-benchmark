@@ -25,10 +25,10 @@ test("only counts Ir between the two build markers", async t => {
 	await assert.rejects(readInstructions(dir), /one complete/);
 });
 
-test("uses the median and sample CV while preserving raw counts", () => {
-	const result = summarize([1002, 998, 1000]);
-	assert.equal(result.median, 1000);
-	assert.equal(result.count, 3);
-	assert.deepEqual(result.samples, [1002, 998, 1000]);
-	assert.ok(Math.abs(result.cv - 0.002) < 1e-12);
+test("records a single daily count without estimating a sample CV", () => {
+	const result = summarize(38189275628);
+	assert.equal(result.count, 1);
+	assert.equal(result.median, 38189275628);
+	assert.deepEqual(result.samples, [38189275628]);
+	assert.ok(!("cv" in result));
 });

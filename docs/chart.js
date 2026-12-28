@@ -178,7 +178,7 @@ export function plot(container, runs, series, { relative = false, small = false,
 			(small ? "" : dates) +
 			rows
 				.map(row => {
-					// Failed or unstable instruction samples must stay visible as gaps.
+					// Missing instruction samples must stay visible as gaps.
 					const maxStep = row.unit === "instructions" ? 1 : !byCommit && row.metric === "size" ? Infinity : 3;
 					return seriesPath(row.points, x, y, row.color, floor, small, maxStep);
 				})
