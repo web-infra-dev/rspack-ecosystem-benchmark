@@ -766,5 +766,20 @@
     "low": 796777,
     "high": 796777,
     "count": 5
+  },
+  "build instructions": {
+    "min": 8247591466,
+    "max": 8247591466,
+    "mean": 8247591466,
+    "median": 8247591466,
+    "variance": 0,
+    "stdDev": 0,
+    "confidence": 0,
+    "low": 8247591466,
+    "high": 8247591466,
+    "count": 1,
+    "samples": [
+      8247591466
+    ]
   }
 }
