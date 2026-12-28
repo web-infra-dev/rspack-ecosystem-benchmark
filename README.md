@@ -192,11 +192,13 @@ interface Addon {
 
 ## Build instructions
 
-The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. Select this metric in either **Build** chart on the date dashboard. The axis shows billions of instructions (G instr). Check the native build time chart to see whether a drop in instruction count also made the build faster.
+The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Persistent cache** after **Memory** for each case.
+
+The **Persistent cache** chart compares regular production builds with persistent caching disabled, a cold cache cleared before each run, and a hot cache reused after warmup with unchanged inputs. **Build time** uses Rspack’s stats. Switch to **Execution time** for the full CLI run, including startup and cache writes before exit.
 
 Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
 
-Each daily result is the median of three fresh processes. If the sample coefficient of variation exceeds 0.2%, the collector runs twice more and checks all five samples. A failed build, an output mismatch against a native production build, an invalid profile or persistent instability leaves a gap for that case. The raw result stores the counts in `samples` and the coefficient as a fraction in `cv`.
+The collector runs Callgrind once per case each day and checks the output against a native production build. A failed build, an output mismatch or an invalid profile leaves a gap for that case. The raw result stores the single count in `samples` and uses it as the daily median.
 
 To collect the metric locally, build Rspack first. The collector runs on Linux x64 and requires Node.js 22 with headers, GCC, curl and dpkg-deb. The first command prepares the fixtures, package links and native results. The second uses a temporary, checksum-verified Valgrind 3.24.0 installation and updates the two local result files.
 

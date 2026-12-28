@@ -5,7 +5,6 @@ import { measurement, badge, sparkline, clearCharts, plot } from "./chart.js";
 const day = 86400000;
 
 function visibleItems(group) {
-	if (group.metric === "build instructions") return group.items.filter(s => s.name === group.instructionCase);
 	return group.output ? group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr")) : group.items;
 }
 
@@ -160,8 +159,9 @@ function updatePicker(group, catalog) {
 	const names = new Set([...metricNames.keys(), ...Array.from(available).sort(), group.metric]);
 	const options = [...names].filter(name => {
 		if (name === group.metric) return true;
-		if (name === "build instructions") return Boolean(group.instructionCase);
+		if (name === "build instructions") return false;
 		if (available.size && !available.has(name)) return false;
+		if (group.kind === "Persistent cache") return name === "stats" || name === "exec";
 		if (group.kind === "HMR") return name !== "dist size";
 		if (group.kind === "Memory") return name.endsWith(" memory");
 		return unit(name) !== "MB";
@@ -203,22 +203,15 @@ export function dashboard(data) {
 	const casesToShow = configurations.map(([id, title, prefix, suffix]) => {
 		const dev = prefix + "_development-mode" + suffix;
 		const prod = prefix + "_production-mode" + suffix;
-		const production = () => item(prod, "Production", colors[1]);
+		const production = metric => item(prod, "Production", colors[1], metric);
 		const buildsWithSourceMap = () => [
 			item(dev, "Development", colors[0]),
 			production(),
 			item(prod + "_source-map", "Prod + Source Map", colors[2]),
 		];
 		const hmr = () => item(dev + "_hmr", "Development · HMR", colors[0]);
-		return [
-			{
-				id,
-				title,
-				kind: "Build",
-				metric: "stats",
-				items: buildsWithSourceMap(),
-				instructionCase: data.hasMetric(prod, "build instructions") ? prod : undefined,
-			},
+		const charts = [
+			{ id, title, kind: "Build", metric: "stats", items: buildsWithSourceMap() },
 			{ id: id + "-hmr", title, kind: "HMR", icon: "bolt", metric: "stats", items: [hmr()] },
 			{
 				id: id + "-size",
@@ -231,6 +224,28 @@ export function dashboard(data) {
 			},
 			{ id: id + "-memory", title, kind: "Memory", icon: "memory", metric: "rss memory", items: buildsWithSourceMap() },
 		];
+		if (!byCommit && data.hasMetric(prod, "build instructions")) {
+			charts.push(
+				{
+					id: id + "-instructions",
+					title,
+					kind: metricNames.get("build instructions"),
+					items: [production("build instructions")],
+				},
+				{
+					id: id + "-persistent-cache",
+					title,
+					kind: "Persistent cache",
+					metric: "stats",
+					items: [
+						item(prod, "No cache", colors[1]),
+						item(prod + "_persistent-cold", "Cold cache", colors[2]),
+						item(prod + "_persistent-hot", "Hot cache", colors[0]),
+					],
+				}
+			);
+		}
+		return charts;
 	});
 	const binaries = [
 		{
@@ -267,12 +282,13 @@ export function dashboard(data) {
  <div class="chart-pair" id="binary">${binaries.map(panel).join("")}</div>`;
 
 	function renderLegend(group, legend, items) {
-		if (binaries.includes(group)) {
+		if (group !== comparison && !group.metric) {
 			const [series] = items;
+			const label = series.label === group.title ? "" : escapeText(series.label) + " ";
 			const [value, suffix] = measurement(series.values.findLast(Number.isFinite), series.unit, true);
 			legend.innerHTML = `<span class="latest-value" style="--color:${
 				series.color
-			}"><i class="dot"></i>${value} ${suffix}</span>${badge(series)}`;
+			}"><i class="dot"></i>${label}${value} ${suffix}</span>${badge(series)}`;
 			return;
 		}
 		const custom = group === comparison;
@@ -469,7 +485,8 @@ export function dashboard(data) {
 		async function loadSeries(group, series) {
 			const metric = group.metric || series.metric;
 			const custom = group === comparison || group.metric !== group.defaultMetric || group.output === "hmr";
-			const column = values(series.name, metric, custom);
+			// Older daily summaries only include the uncached production build.
+			const column = values(series.name, metric, custom || group.kind === "Persistent cache");
 			// The summary cards always show build time, even after changing the chart metric.
 			const stats = group.kind === "Build" && metric !== "stats" ? values(series.name, "stats") : column;
 			const [result, buildTimes] = await Promise.all([column, stats]);
