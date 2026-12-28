@@ -30,14 +30,18 @@ jobs:
         with:
           ref: data
           path: .data
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            2026-11
-            2026-12
+            /build-info.json
+            /index.txt
+            /2026-11/
+            /2026-12/
       - name: Collect and publish each date
         env:
           END_DAY: ${{ matrix.end }}
           NUM_DAYS: ${{ matrix.days }}
         run: |
+          test -s .data/build-info.json && test -s .data/index.txt || exit 1
           git -C .data config user.name "github-actions[bot]"
           git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node --input-type=module -e 'import { ensureGenerated } from "./cases/react-dashboard/generate.mjs"; ensureGenerated()'
