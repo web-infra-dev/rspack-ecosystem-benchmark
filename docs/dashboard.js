@@ -161,6 +161,7 @@ function updatePicker(group, catalog) {
 		if (name === group.metric) return true;
 		if (name === "build instructions") return false;
 		if (available.size && !available.has(name)) return false;
+		if (group.kind === "Persistent cache") return name === "stats" || name === "exec";
 		if (group.kind === "HMR") return name !== "dist size";
 		if (group.kind === "Memory") return name.endsWith(" memory");
 		return unit(name) !== "MB";
@@ -232,10 +233,15 @@ export function dashboard(data) {
 					items: [production("build instructions")],
 				},
 				{
-					id: id + "-module-graph",
+					id: id + "-persistent-cache",
 					title,
-					kind: "Module graph time",
-					items: [production("Compilation.build module graph")],
+					kind: "Persistent cache",
+					metric: "stats",
+					items: [
+						item(prod, "No cache", colors[1]),
+						item(prod + "_persistent-cold", "Cold cache", colors[2]),
+						item(prod + "_persistent-hot", "Hot cache", colors[0]),
+					],
 				}
 			);
 		}
@@ -479,7 +485,8 @@ export function dashboard(data) {
 		async function loadSeries(group, series) {
 			const metric = group.metric || series.metric;
 			const custom = group === comparison || group.metric !== group.defaultMetric || group.output === "hmr";
-			const column = values(series.name, metric, custom);
+			// Older daily summaries only include the uncached production build.
+			const column = values(series.name, metric, custom || group.kind === "Persistent cache");
 			// The summary cards always show build time, even after changing the chart metric.
 			const stats = group.kind === "Build" && metric !== "stats" ? values(series.name, "stats") : column;
 			const [result, buildTimes] = await Promise.all([column, stats]);

@@ -122,6 +122,13 @@ const staleHistory = new Set(readdirSync(history).filter(name => name.endsWith("
 const start = new Date(Date.parse(dates.at(-1)) - 364 * 86400000).toISOString().slice(0, 10);
 async function aggregate(kind, runs) {
 	const isDaily = kind === "daily";
+	const summaryMetrics = new Map(defaults);
+	if (isDaily) {
+		for (const prod of ["10000_production-mode", "react-dashboard_production-mode"]) {
+			summaryMetrics.set(prod + "_persistent-cold", ["stats"]);
+			summaryMetrics.set(prod + "_persistent-hot", ["stats"]);
+		}
+	}
 	const id = isDaily ? "date" : "sha";
 	const axis = isDaily ? "dates" : "shas";
 	const dir = join(dashboard, "details", kind);
@@ -175,11 +182,9 @@ async function aggregate(kind, runs) {
 		const metrics = metricNames(ids, rows);
 		catalog[name] = metrics;
 		write(file, { [axis]: ids, metrics: columns(ids, rows, metrics) });
-		if (defaults.has(name)) {
-			const selected = [...defaults.get(name)];
-			if (isDaily && metrics.includes("build instructions")) {
-				selected.push("build instructions", "Compilation.build module graph");
-			}
+		if (summaryMetrics.has(name)) {
+			const selected = [...summaryMetrics.get(name)];
+			if (isDaily && metrics.includes("build instructions")) selected.push("build instructions");
 			cases[name] = columns(recentKeys, rows, selected);
 		}
 		if (isDaily) {

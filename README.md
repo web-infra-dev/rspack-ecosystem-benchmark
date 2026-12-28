@@ -192,7 +192,9 @@ interface Addon {
 
 ## Build instructions
 
-The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Module graph time** after **Memory** for each case. Module graph time comes from the regular production build’s `Compilation.build module graph` timer. Compare it with total build time to see whether the module graph phase contributed to a slowdown.
+The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Persistent cache** after **Memory** for each case.
+
+The **Persistent cache** chart compares regular production builds with persistent caching disabled, a cold cache cleared before each run, and a hot cache reused after warmup with unchanged inputs. **Build time** uses Rspack’s stats. Switch to **Execution time** for the full CLI run, including startup and cache writes before exit.
 
 Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
 
