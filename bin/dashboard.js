@@ -177,7 +177,9 @@ async function aggregate(kind, runs) {
 		write(file, { [axis]: ids, metrics: columns(ids, rows, metrics) });
 		if (defaults.has(name)) {
 			const selected = [...defaults.get(name)];
-			if (isDaily && metrics.includes("build instructions")) selected.push("build instructions");
+			if (isDaily && metrics.includes("build instructions")) {
+				selected.push("build instructions", "Compilation.build module graph");
+			}
 			cases[name] = columns(recentKeys, rows, selected);
 		}
 		if (isDaily) {

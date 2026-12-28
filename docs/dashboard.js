@@ -202,7 +202,7 @@ export function dashboard(data) {
 	const casesToShow = configurations.map(([id, title, prefix, suffix]) => {
 		const dev = prefix + "_development-mode" + suffix;
 		const prod = prefix + "_production-mode" + suffix;
-		const production = () => item(prod, "Production", colors[1]);
+		const production = metric => item(prod, "Production", colors[1], metric);
 		const buildsWithSourceMap = () => [
 			item(dev, "Development", colors[0]),
 			production(),
@@ -224,12 +224,20 @@ export function dashboard(data) {
 			{ id: id + "-memory", title, kind: "Memory", icon: "memory", metric: "rss memory", items: buildsWithSourceMap() },
 		];
 		if (!byCommit && data.hasMetric(prod, "build instructions")) {
-			charts.push({
-				id: id + "-instructions",
-				title,
-				kind: metricNames.get("build instructions"),
-				items: [item(prod, "Production", colors[1], "build instructions")],
-			});
+			charts.push(
+				{
+					id: id + "-instructions",
+					title,
+					kind: metricNames.get("build instructions"),
+					items: [production("build instructions")],
+				},
+				{
+					id: id + "-module-graph",
+					title,
+					kind: "Module graph time",
+					items: [production("Compilation.build module graph")],
+				}
+			);
 		}
 		return charts;
 	});
