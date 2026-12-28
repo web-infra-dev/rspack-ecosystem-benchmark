@@ -1,5 +1,7 @@
 name: Instruction counter experiment
-on: workflow_dispatch
+on:
+  push:
+    branches: [chenjiahan/instruction-probe]
 permissions:
   contents: read
 jobs:
