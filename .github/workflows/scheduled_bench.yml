@@ -1,56 +1,69 @@
 name: Scheduled Bench
-
+run-name: Backfill build instructions for Dec 21–27
 on:
-  schedule:
-    - cron: "0 20 * * *" # 04:00 in Beijing
   workflow_dispatch:
-    inputs:
-      commit_id:
-        description: "the Commit to benchmark"
-        required: false
-        type: string
 
 permissions:
-  # Allow `scheduled_bench` to write to `data` branch
   contents: write
 
 jobs:
-  bench:
+  instructions:
+    name: Build instructions ${{ matrix.date }}
     runs-on: [self-hosted, benchmark]
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        date: ["2026-12-27", "2026-12-26", "2026-12-25", "2026-12-24", "2026-12-23", "2026-12-22", "2026-12-21"]
+    env:
+      DAY: ${{ matrix.date }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Init env
-        uses: ./.github/actions/env
-      - name: Build rspack with ref
-        run: node bin/cli.js build --ref ${{ inputs.commit_id }}
-      - name: Run benchmark
-        run: node bin/cli.js bench
-      - id: print-compare-results
-        name: Print compare results
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: data
+          path: .data
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /build-info.json
+            /2026-12/${{ matrix.date }}/
+      - uses: ./.github/actions/env
+      - name: Check daily commit and inputs
+        id: plan
+        run: node bin/instruction-week.js plan
+      - name: Build release from daily SHA
+        if: steps.plan.outputs.sha
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.plan.outputs.sha }}
         run: |
-          result=$(node bin/cli.js compare --base latest --current current)
-          echo "$result"
-          echo "diff-result=${result//$'\n'/'@@'}" >> $GITHUB_OUTPUT
+          node bin/cli.js build --ref "$SHA"
+          dir="$(realpath "${RSPACK_DIR:-.rspack}")"
+          test "$(git -C "$dir" rev-parse HEAD)" = "$SHA"
+          stat -c "%s %n" "$dir/crates/node_binding/rspack.linux-x64-gnu.node"
+          mkdir -p node_modules/@rspack
+          ln -nsf "$dir/packages/rspack" node_modules/@rspack/core
+          ln -nsf "$dir/packages/rspack-cli" node_modules/@rspack/cli
+          node --input-type=module -e 'import { ensureGenerated } from "./cases/react-dashboard/generate.mjs"; ensureGenerated()'
       - name: Collect Build instructions
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        timeout-minutes: 35
+        if: steps.plan.outputs.sha
+        timeout-minutes: 25
         run: bash bin/instructions.sh
-      - name: Setup git user
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: Upload result
+      - name: Merge counts into the existing archive
+        if: steps.plan.outputs.sha
         env:
-          TZ: Asia/Shanghai
-        run: node bin/upload.js ${{ secrets.GITHUB_TOKEN }} ${{ inputs.commit_id}}
-      - name: Check Threshold
-        if: ${{ inputs.commit_id == '' }}
+          SHA: ${{ steps.plan.outputs.sha }}
         run: |
-          result='${{ steps.print-compare-results.outputs.diff-result }}';
-          if [[ $result =~ "Threshold exceeded" ]]; then
-            echo "Some benchmark cases exceed the threshold, please visit the previous step for more information"
-            exit 1
-          fi
+          git -C .data config user.name "github-actions[bot]"
+          git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git -C .data fetch --depth=1 origin data
+            git -C .data checkout --detach FETCH_HEAD
+            node bin/instruction-week.js publish
+            if git -C .data diff --cached --quiet; then exit 0; fi
+            git -C .data commit -m "Backfill build instructions for $DAY ($SHA)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            if git -C .data push origin HEAD:data; then exit 0; fi
+          done
+          exit 1
