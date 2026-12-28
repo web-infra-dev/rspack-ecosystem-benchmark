@@ -7,7 +7,7 @@ permissions:
 jobs:
   probe:
     runs-on: [self-hosted, benchmark]
-    timeout-minutes: 5
+    timeout-minutes: 38
     steps:
       - name: Check measurement support
         shell: bash
@@ -33,3 +33,27 @@ jobs:
             git -C "$PNPM_CACHE/rspack" rev-parse HEAD
             ls "$PNPM_CACHE/rspack/crates/node_binding/"*.node | xargs -n1 basename || true
           fi
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Prepare pinned release and measurement tools
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+          bash probe/setup.sh
+      - name: Native and PMU repeats
+        run: node probe/run.mjs native
+      - name: Callgrind repeats
+        if: always() && env.VG_BIN != ''
+        run: node probe/run.mjs callgrind
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: instruction-samples
+          path: output/*.jsonl
+          retention-days: 14
+      - name: Clean up private Valgrind installation
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ir-$GITHUB_RUN_ID"
