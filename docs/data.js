@@ -108,7 +108,7 @@ export function details(kind, name) {
 }
 
 export function summary(kind) {
-	return aggregate(kind, ({ runs, cases }) => {
+	return aggregate(kind, ({ runs, cases, cacheStages = {} }) => {
 		if (!runs?.length || !cases || !Object.keys(cases).length) throw Error("No benchmark results available.");
 		const byCommit = kind === "commits";
 		const read = align(
@@ -117,13 +117,15 @@ export function summary(kind) {
 		);
 		return {
 			byCommit,
+			cacheStages,
 			hasMetric: (name, metric) => Boolean(cases[name]?.[metric]),
 			runs: byCommit ? runs.slice(-count) : runs,
-			async values(selection, name, metric, custom) {
+			async values(selection, name, metric, { comparison, extra } = {}) {
+				if (!comparison && !Object.hasOwn(cases, name)) return selection.map(() => null);
 				const column = cases[name]?.[metric];
-				if ((byCommit || selection[0].date >= runs[0].date) && (column || !custom)) {
-					return read(selection, column);
-				}
+				const inRange = byCommit || selection[0].date >= runs[0].date;
+				const needsDetail = !column && (comparison || extra);
+				if (inRange && !needsDetail) return read(selection, column);
 				const file = await details(kind, name);
 				return file.values(selection, metric);
 			},
@@ -133,6 +135,8 @@ export function summary(kind) {
 
 export function unit(metric) {
 	if (metric === "build instructions") return "instructions";
+	if (metric === "hot cache speedup") return "×";
+	if (metric.endsWith(" overhead")) return "%";
 	if (/^(size|releaseSize)$| (size|memory)$/.test(metric)) return "MB";
 	if (metric.endsWith(" rate") || (metric.endsWith(" cache") && !metric.startsWith("rspack.cache"))) return "%";
 	return "ms";

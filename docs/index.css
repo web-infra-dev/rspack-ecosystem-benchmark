@@ -426,6 +426,11 @@ h2 .icon {
 	background: radial-gradient(circle, var(--color) 3px, transparent 3.5px),
 		linear-gradient(var(--color), var(--color)) center / 100% 2px no-repeat;
 }
+.legend .toggle.dashed::before {
+	height: 10px;
+	background: radial-gradient(circle, var(--panel) 2.5px, var(--color) 3px 4px, transparent 4.5px),
+		repeating-linear-gradient(to right, var(--color) 0 4px, transparent 4px 7px) center / 100% 2px no-repeat;
+}
 .legend .toggle[aria-pressed="false"] {
 	color: var(--muted);
 	text-decoration: line-through;
@@ -780,12 +785,27 @@ form .primary {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 18px;
 }
+.case-grid .wide {
+	grid-column: 1 / -1;
+}
 #comparison:not(.expanded) {
 	margin-bottom: 18px;
 }
 .panel h2 {
 	font-size: 17px;
 	gap: 8px;
+}
+.cache-panel h2 {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	row-gap: 1px;
+	text-wrap: balance;
+}
+.cache-panel .kind {
+	grid-column: 2;
+	border: 0;
+	padding: 0;
+	margin: 0;
 }
 .panel h2 .icon {
 	width: 19px;
@@ -826,6 +846,9 @@ form .primary {
 	width: clamp(130px, 12vw, 175px);
 	text-overflow: ellipsis;
 	cursor: pointer;
+}
+.cache-panel .metric-select select {
+	width: 202px;
 }
 .panel:not(.expanded) .plot {
 	height: 255px;
@@ -1169,6 +1192,14 @@ form .primary {
 }
 
 @media (max-width: 520px) {
+	.cache-panel > .row {
+		flex-wrap: wrap;
+	}
+	.cache-panel .tools,
+	.cache-panel .metric-select,
+	.cache-panel .metric-select select {
+		width: 100%;
+	}
 	.trends .tools {
 		width: 100%;
 		justify-content: space-between;

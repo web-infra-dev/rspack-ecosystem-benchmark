@@ -123,6 +123,7 @@ interface Context {
     rspackArgs: string[]
     // how many times should run
     runTimes: number
+    persistentCache: false | "cold" | "hot"
     // timeout milliseconds
     timeout: number
     runData: Array<{
@@ -132,7 +133,7 @@ interface Context {
     }>
     result: Record<"stats" | "heap memory" | "rss memory"
      | "external memory" | "array buffers memory" | "exec"
-     | "dist size", {
+     | "dist size" | "cache size", {
         min: number,
         max: number,
         mean: number,
@@ -190,13 +191,23 @@ interface Addon {
 3. try run `RSPACK_DIR=<your-rspack-path> node bin/cli.js bench <case>_<your addons>` to test
 4. if you want to run some benchmark name by default, you can add it to `jobs` field in `./bench.config.js`.
 
+## Persistent cache
+
+The **Persistent cache** panel compares production builds of React 10K, React Dashboard and Three.js ×10 by date or commit. Use **Add benchmark** for React Dashboard with source maps.
+
+Each build runs in a fresh CLI process with an empty `dist`. Both persistent jobs start with a clean warmup. Cold builds clear the cache before each sample. Hot builds reuse it with unchanged inputs.
+
+Hot builds record `hotCacheOutput: "clean"` in the result JSON. Older runs retained `dist` and could skip writing unchanged assets. When the policy changes, `compare` skips the affected job’s percentage changes and threshold checks for that comparison. The first scheduled result under the new policy becomes the next baseline. Charts mark the switch and restart the hot series and relative changes there.
+
+- **Performance** defaults to execution time, including CLI startup and cache writes. Hot speedup is `uncached / hot` and cold overhead is `(cold / uncached - 1) × 100%`. Build time comes from Rspack stats.
+- **Cost** includes cache size, cache phase timings and RSS at the `done` hook. Cache size counts compiler and loader files under `node_modules/.cache/rspack` after the CLI exits. Phase timings can overlap. RSS overhead is `(cached / uncached - 1) × 100%`.
+- **Effectiveness** shows hot cache hits (solid) and reuses (dashed) as percentages of lookups (`hits + misses`). A hit returns a value. Reuse means it passed validation. Each build sums `cacheInfo` counters across compilers for the selected stage or across all stages for **Overall**, then calculates both rates.
+
+Charts show medians across samples. Speedup and overhead use matching job medians from the same date or commit. Missing configurations, missing measurements, zero lookups and zero baselines leave gaps. Only runs with per-stage counters have stage rates.
+
 ## Build instructions
 
-Daily runs collect **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. When running **Scheduled Bench** manually, leave `commit_id` empty to collect instructions and publish daily results. Specifying a commit skips instruction collection. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Persistent cache** after **Memory** for each case.
-
-The **Persistent cache** chart compares regular production builds with persistent caching disabled, a cold cache cleared before each run, and a hot cache reused after warmup with unchanged inputs. **Build time** uses Rspack’s stats. Switch to **Execution time** for the full CLI run, including startup and cache writes before exit.
-
-For cold and hot builds, the picker also offers **Cache hit rate** and **Cache reuse rate**. A hit means the lookup found a value. Reuse means the caller accepted it after validation. Each build sums Rspack’s `cacheInfo` counters across namespaces and divides hits or reuses by total lookups (`hits + misses`). The chart shows the median percentage across runs. Builds without cache counters or lookups have no rate.
+Daily runs collect **Build instructions** (billions of instructions, G instr) for `10000_production-mode` and `react-dashboard_production-mode`. When running **Scheduled Bench** manually, leave `commit_id` empty to collect instructions and publish daily results. Specifying a commit skips instruction collection.
 
 Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
 

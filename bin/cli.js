@@ -164,6 +164,7 @@ if (!command || command === "bench") {
 				console.log(`Cost for \`${job}\`: ${cost} s`);
 			}
 
+			if (job.endsWith("_persistent-hot")) result.hotCacheOutput = "clean";
 			await writeFile(join(benchmarkDirectory, `${job}.json`), JSON.stringify(result, null, 2));
 		}
 	} else {
