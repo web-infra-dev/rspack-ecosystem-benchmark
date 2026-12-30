@@ -88,7 +88,7 @@ function browse({ runs: commits, metrics }) {
 				cell.innerHTML = `<h3><i class="dot"></i>${escapeText(label)}</h3><div class="stat">${measurement(
 					values[last],
 					axis
-				).join(" ")} ${badge({ ...series, values: values.slice(first) })}</div><div class="mini"></div>`;
+				).join(" ")} ${badge(series, first, last)}</div><div class="mini"></div>`;
 				grid.append(cell);
 				const chart = cell.querySelector(".mini");
 				chart.series = series;

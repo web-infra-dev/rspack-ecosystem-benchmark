@@ -121,12 +121,11 @@ export function summary(kind) {
 			hasMetric: (name, metric) => Boolean(cases[name]?.[metric]),
 			runs: byCommit ? runs.slice(-count) : runs,
 			async values(selection, name, metric, { comparison, extra } = {}) {
-				// Only Add benchmark can select configurations outside the summary.
 				if (!comparison && !Object.hasOwn(cases, name)) return selection.map(() => null);
 				const column = cases[name]?.[metric];
-				if ((byCommit || selection[0].date >= runs[0].date) && (column || (!comparison && !extra))) {
-					return read(selection, column);
-				}
+				const inRange = byCommit || selection[0].date >= runs[0].date;
+				const needsDetail = !column && (comparison || extra);
+				if (inRange && !needsDetail) return read(selection, column);
 				const file = await details(kind, name);
 				return file.values(selection, metric);
 			},

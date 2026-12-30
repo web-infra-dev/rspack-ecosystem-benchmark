@@ -158,8 +158,6 @@ async function aggregate(kind, runs) {
 	const dir = join(dashboard, "details", kind);
 	mkdirSync(dir, { recursive: true });
 	const recent = isDaily ? runs.filter(run => run.date >= start) : runs;
-	const byKey = new Map(runs.map(run => [run[id], run]));
-	const keys = runs.map(run => run[id]);
 	const recentKeys = recent.map(run => run[id]);
 	const reusable = new Set();
 	const changes = new Map();
@@ -201,21 +199,21 @@ async function aggregate(kind, runs) {
 				rows.set(key, row);
 			});
 		}
-		const ids = keys.filter(key => rows.has(key));
-		if (!ids.length) {
+		const samples = runs.filter(run => rows.has(run[id]));
+		if (!samples.length) {
 			unlinkSync(file);
 			continue;
 		}
+		const ids = samples.map(run => run[id]);
 		const metrics = metricNames(ids, rows);
 		catalog[name] = metrics;
 		const detail = { [axis]: ids, metrics: columns(ids, rows, metrics) };
 		if (name.endsWith("_persistent-hot")) {
-			// Compare consecutive samples for this job, even when some dates or commits skipped it.
 			const clean = ids.map(key => Boolean(rows.get(key)[cleanOutput]));
 			if (clean.includes(true)) detail.cleanOutput = clean;
-			for (let i = 1; i < ids.length; i++) {
+			for (let i = 1; i < samples.length; i++) {
 				if (clean[i] === clean[i - 1]) continue;
-				const run = byKey.get(ids[i]);
+				const run = samples[i];
 				run.hotCacheChanges ??= {};
 				run.hotCacheChanges[name] = clean[i] ? "clean" : "retained";
 			}

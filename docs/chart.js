@@ -27,11 +27,15 @@ export function change(start, end) {
 	return ((end - start) / Math.abs(start)) * 100;
 }
 
-export function badge(series) {
-	const points = series.values.filter(Number.isFinite);
-	const delta = change(points[0], points.at(-1));
-	if (points.length < 2 || delta === undefined) return "";
-	const higherIsBetter = series.unit === "×" || (series.unit === "%" && !series.metric?.endsWith(" overhead"));
+export function badge(
+	{ values, unit, metric },
+	first = values.findIndex(Number.isFinite),
+	last = values.findLastIndex(Number.isFinite)
+) {
+	if (first === last) return "";
+	const delta = change(values[first], values[last]);
+	if (delta === undefined) return "";
+	const higherIsBetter = unit === "×" || (unit === "%" && !metric?.endsWith(" overhead"));
 	const good = higherIsBetter ? delta > 0 : delta < 0;
 	return `<span class="badge ${delta === 0 ? "" : good ? "good" : "bad"}">${
 		delta === 0 ? "" : icon(delta < 0 ? "down" : "external")

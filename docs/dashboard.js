@@ -270,23 +270,21 @@ function availableMetrics(group, catalog) {
 }
 
 function card(group, i, runs, byCommit) {
-	const production = group.items[1];
-	const values = production.stats;
-	const result = values.findLast(Number.isFinite);
-	const [value, suffix] = measurement(result, "ms");
-	const first = runs[values.findIndex(Number.isFinite)];
+	const values = group.items[1].stats;
+	const start = values.findIndex(Number.isFinite);
+	const end = values.findLastIndex(Number.isFinite);
+	const [value, suffix] = measurement(values[end], "ms");
+	const first = runs[start];
 	const crossesYear = first && first.date.slice(0, 4) !== runs.at(-1).date.slice(0, 4);
 	const comparison =
-		first && values.filter(Number.isFinite).length > 1
-			? "vs " + (byCommit ? first.sha.slice(0, 7) : dateLabel(first.date, crossesYear))
-			: "";
+		start !== end ? "vs " + (byCommit ? first.sha.slice(0, 7) : dateLabel(first.date, crossesYear)) : "";
 	const trend = { values, color: colors[i], unit: "ms" };
 	return `<a class="card" href="#${group.id}" style="--color:${trend.color}">
  <div class="row"><h3><span class="dot"></span>${group.title} <span class="variant">Production</span></h3>${icon(
 		"jump"
 	)}</div>
  <div class="value">${value} <span>${suffix}</span></div>
- <div class="change">${first ? badge(trend) + " " + comparison : "No results"}</div>
+ <div class="change">${first ? badge(trend, start, end) + " " + comparison : "No results"}</div>
  ${sparkline(trend)}</a>`;
 }
 
