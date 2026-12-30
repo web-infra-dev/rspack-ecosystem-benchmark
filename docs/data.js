@@ -120,9 +120,11 @@ export function summary(kind) {
 			cacheStages,
 			hasMetric: (name, metric) => Boolean(cases[name]?.[metric]),
 			runs: byCommit ? runs.slice(-count) : runs,
-			async values(selection, name, metric, custom) {
+			async values(selection, name, metric, { comparison, extra } = {}) {
+				// Only Add benchmark can select configurations outside the summary.
+				if (!comparison && !Object.hasOwn(cases, name)) return selection.map(() => null);
 				const column = cases[name]?.[metric];
-				if ((byCommit || selection[0].date >= runs[0].date) && (column || !custom)) {
+				if ((byCommit || selection[0].date >= runs[0].date) && (column || (!comparison && !extra))) {
 					return read(selection, column);
 				}
 				const file = await details(kind, name);

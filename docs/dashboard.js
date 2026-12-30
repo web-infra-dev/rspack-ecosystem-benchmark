@@ -564,9 +564,9 @@ export function dashboard(data) {
 		const status = $("#errors");
 		status.textContent = "Loading results…";
 		let failed = false;
-		async function values(name, metric, custom = false) {
+		async function values(name, metric, options) {
 			try {
-				return await data.values(selection, name, metric, custom);
+				return await data.values(selection, name, metric, options);
 			} catch {
 				failed = true;
 				return Array(selection.length).fill(null);
@@ -575,8 +575,10 @@ export function dashboard(data) {
 
 		async function loadSeries(group, series) {
 			const metric = group.cacheRates?.has(group.metric) ? series.metric : group.metric || series.metric;
-			const custom = group === comparison || group.metric !== group.defaultMetric || group.output === "hmr";
-			const column = values(series.name, metric, custom || group.kind === "Persistent cache");
+			const column = values(series.name, metric, {
+				comparison: group === comparison,
+				extra: group.metric !== group.defaultMetric || group.output === "hmr" || group.kind === "Persistent cache",
+			});
 			// The summary cards always show build time, even after changing the chart metric.
 			const stats = group.kind === "Build" && metric !== "stats" ? values(series.name, "stats") : column;
 			const [result, buildTimes] = await Promise.all([column, stats]);

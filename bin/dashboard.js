@@ -16,6 +16,8 @@ const write = (path, data) => writeFileSync(path, JSON.stringify(data) + "\n");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 const commitPath = sha => `commits/${sha.slice(0, 2)}/${sha.slice(2)}`;
 const stageSuffix = " cache reuse rate";
+// Sampling metadata travels with the row but must not become a chart metric.
+const cleanOutput = Symbol("cleanOutput");
 
 // Tree IDs are available without downloading the blobs in a partial clone.
 // Keep the date as the cache key so moving its directory preserves cached results.
@@ -111,6 +113,7 @@ function addCacheMetrics(rows) {
 
 function medians(data) {
 	const row = Object.create(null);
+	if (data.hotCacheOutput === "clean") row[cleanOutput] = true;
 	for (const [key, result] of Object.entries(data)) {
 		const value = typeof result === "number" ? result : result?.median;
 		if (Number.isFinite(value)) row[key] = value;
@@ -155,6 +158,7 @@ async function aggregate(kind, runs) {
 	const dir = join(dashboard, "details", kind);
 	mkdirSync(dir, { recursive: true });
 	const recent = isDaily ? runs.filter(run => run.date >= start) : runs;
+	const byKey = new Map(runs.map(run => [run[id], run]));
 	const keys = runs.map(run => run[id]);
 	const recentKeys = recent.map(run => run[id]);
 	const reusable = new Set();
@@ -190,6 +194,7 @@ async function aggregate(kind, runs) {
 			cached[axis].forEach((key, i) => {
 				if (!reusable.has(key)) return;
 				const row = Object.create(null);
+				if (cached.cleanOutput?.[i]) row[cleanOutput] = true;
 				for (const [metric, values] of Object.entries(cached.metrics)) {
 					if (Number.isFinite(values[i])) row[metric] = values[i];
 				}
@@ -203,7 +208,19 @@ async function aggregate(kind, runs) {
 		}
 		const metrics = metricNames(ids, rows);
 		catalog[name] = metrics;
-		write(file, { [axis]: ids, metrics: columns(ids, rows, metrics) });
+		const detail = { [axis]: ids, metrics: columns(ids, rows, metrics) };
+		if (name.endsWith("_persistent-hot")) {
+			// Compare consecutive samples for this job, even when some dates or commits skipped it.
+			const clean = ids.map(key => Boolean(rows.get(key)[cleanOutput]));
+			if (clean.includes(true)) detail.cleanOutput = clean;
+			for (let i = 1; i < ids.length; i++) {
+				if (clean[i] === clean[i - 1]) continue;
+				const run = byKey.get(ids[i]);
+				run.hotCacheChanges ??= {};
+				run.hotCacheChanges[name] = clean[i] ? "clean" : "retained";
+			}
+		}
+		write(file, detail);
 		if (defaults.has(name)) {
 			const selected = defaults.get(name).filter(metric => metrics.includes(metric));
 			if (isDaily && metrics.includes("build instructions")) selected.push("build instructions");

@@ -164,6 +164,8 @@ if (!command || command === "bench") {
 				console.log(`Cost for \`${job}\`: ${cost} s`);
 			}
 
+			// Older hot samples retained dist between builds. Keep this out of the metric table.
+			if (job.endsWith("_persistent-hot")) result.hotCacheOutput = "clean";
 			await writeFile(join(benchmarkDirectory, `${job}.json`), JSON.stringify(result, null, 2));
 		}
 	} else {

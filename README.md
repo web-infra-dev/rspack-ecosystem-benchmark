@@ -195,13 +195,15 @@ interface Addon {
 
 The **Persistent cache** panel compares production builds of React 10K, React Dashboard and Three.js ×10 by date or commit. Use **Add benchmark** for React Dashboard with source maps.
 
-Each build runs in a fresh CLI process with an empty `dist`. Both persistent jobs start with a clean warmup. Cold builds clear the cache before each sample. Hot builds reuse it with unchanged inputs. Older hot runs may have retained `dist`.
+Each build runs in a fresh CLI process with an empty `dist`. Both persistent jobs start with a clean warmup. Cold builds clear the cache before each sample. Hot builds reuse it with unchanged inputs.
+
+Hot builds record `hotCacheOutput: "clean"` in the result JSON. Older runs retained `dist` and could skip writing unchanged assets. When the policy changes, `compare` skips the affected job’s percentage changes and threshold checks for that comparison. The first scheduled result under the new policy becomes the next baseline. Charts mark the switch and restart the hot series and relative changes there.
 
 - **Performance** defaults to execution time, including CLI startup and cache writes. Hot speedup is `uncached / hot` and cold overhead is `(cold / uncached - 1) × 100%`. Build time comes from Rspack stats.
 - **Cost** includes cache size, cache phase timings and RSS at the `done` hook. Cache size counts compiler and loader files under `node_modules/.cache/rspack` after the CLI exits. Phase timings can overlap. RSS overhead is `(cached / uncached - 1) × 100%`.
 - **Effectiveness** shows hot cache hits (solid) and reuses (dashed) as percentages of lookups (`hits + misses`). A hit returns a value. Reuse means it passed validation. Each build sums `cacheInfo` counters across compilers for the selected stage or across all stages for **Overall**, then calculates both rates.
 
-Charts show medians across samples. Speedup and overhead use matching job medians from the same date or commit. Missing measurements, zero lookups and zero baselines leave gaps. Only runs with per-stage counters have stage rates.
+Charts show medians across samples. Speedup and overhead use matching job medians from the same date or commit. Missing configurations, missing measurements, zero lookups and zero baselines leave gaps. Only runs with per-stage counters have stage rates.
 
 ## Build instructions
 

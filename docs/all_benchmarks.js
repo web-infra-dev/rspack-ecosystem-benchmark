@@ -76,18 +76,19 @@ function browse({ runs: commits, metrics }) {
 				const axis = unit(metric),
 					color = palette[axis];
 				const label = metric === "size" ? "CI size" : metric === "releaseSize" ? "Release size" : metric;
-				const series = { values, unit: axis, color, label, metric };
+				const series = { name, values, unit: axis, color, label, metric };
 				const cell = document.createElement("article");
 				cell.dataset.metric = label;
 				cell.className = "card";
-				const first = values.findIndex(Number.isFinite),
-					last = values.findLastIndex(Number.isFinite);
+				const last = values.findLastIndex(Number.isFinite);
+				const start = runs.findLastIndex((run, i) => i <= last && run.hotCacheChanges?.[name]);
+				const first = values.findIndex((value, i) => i >= start && Number.isFinite(value));
 				cell.title = runs[last].sha.slice(0, 7) + " vs " + runs[first].sha.slice(0, 7);
 				cell.style.setProperty("--color", color);
 				cell.innerHTML = `<h3><i class="dot"></i>${escapeText(label)}</h3><div class="stat">${measurement(
-					values.findLast(Number.isFinite),
+					values[last],
 					axis
-				).join(" ")} ${badge(series)}</div><div class="mini"></div>`;
+				).join(" ")} ${badge({ ...series, values: values.slice(first) })}</div><div class="mini"></div>`;
 				grid.append(cell);
 				const chart = cell.querySelector(".mini");
 				chart.series = series;
