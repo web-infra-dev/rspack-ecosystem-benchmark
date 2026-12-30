@@ -34,7 +34,7 @@ jobs:
           echo "$result"
           echo "diff-result=${result//$'\n'/'@@'}" >> $GITHUB_OUTPUT
       - name: Collect Build instructions
-        if: github.event_name == 'schedule'
+        if: inputs.commit_id == ''
         continue-on-error: true
         timeout-minutes: 35
         run: bash bin/instructions.sh
