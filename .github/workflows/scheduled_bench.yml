@@ -2,7 +2,7 @@ name: Scheduled Bench
 
 on:
   schedule:
-    - cron: "0 20 * * *" # 04:00 in Beijing
+    - cron: "23 17 * * *" # 01:23 in Beijing
   workflow_dispatch:
     inputs:
       commit_id:
