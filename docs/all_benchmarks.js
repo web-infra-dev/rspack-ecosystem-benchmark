@@ -86,8 +86,7 @@ function browse({ runs: commits, metrics }) {
 				cell.style.setProperty("--color", color);
 				cell.innerHTML = `<h3><i class="dot"></i>${escapeText(label)}</h3><div class="stat">${measurement(
 					values.findLast(Number.isFinite),
-					axis,
-					true
+					axis
 				).join(" ")} ${badge(series)}</div><div class="mini"></div>`;
 				grid.append(cell);
 				const chart = cell.querySelector(".mini");

@@ -1,6 +1,6 @@
 import { commitLink, dateLabel, escapeText, icon } from "./ui.js";
 
-export function measurement(value, unit, precise = false) {
+export function measurement(value, unit) {
 	if (!Number.isFinite(value)) return ["—", ""];
 	if (unit === "MB") {
 		if (value >= 1e6) value /= 1e6;
@@ -17,8 +17,8 @@ export function measurement(value, unit, precise = false) {
 		value /= 1000;
 		unit = "s";
 	}
-	const digits = precise || value < 1 ? 3 : 2;
-	return [value.toLocaleString("en-US", { maximumFractionDigits: digits }), unit];
+	const digits = value > 100 ? 1 : value < 1 ? 3 : 2;
+	return [value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }), unit];
 }
 
 export function change(start, end) {
@@ -208,7 +208,7 @@ export function plot(container, runs, series, { relative = false, small = false,
 						`<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${row.color}" stroke="#15171b" stroke-width="2"/>`
 					);
 				return `<div class="result" style="--color:${row.color}"><span class="dot"></span>${escapeText(row.label)}
- <strong>${measurement(raw, row.unit, true).join(" ")}${
+ <strong>${measurement(raw, row.unit).join(" ")}${
 					delta === undefined ? "" : ` (${delta > 0 ? "+" : ""}${delta.toFixed(2)}%)`
 				}</strong></div>`;
 			})
