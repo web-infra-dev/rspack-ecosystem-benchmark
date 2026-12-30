@@ -192,7 +192,7 @@ interface Addon {
 
 ## Build instructions
 
-The scheduled daily run collects **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Persistent cache** after **Memory** for each case.
+Daily runs collect **Build instructions** for `10000_production-mode` and `react-dashboard_production-mode`. When running **Scheduled Bench** manually, leave `commit_id` empty to collect instructions and publish daily results. Specifying a commit skips instruction collection. The date dashboard pairs **Build instructions** (billions of instructions, G instr) with **Persistent cache** after **Memory** for each case.
 
 The **Persistent cache** chart compares regular production builds with persistent caching disabled, a cold cache cleared before each run, and a hot cache reused after warmup with unchanged inputs. **Build time** uses Rspack’s stats. Switch to **Execution time** for the full CLI run, including startup and cache writes before exit.
 
@@ -201,6 +201,8 @@ For cold and hot builds, the picker also offers **Cache hit rate** and **Cache r
 Callgrind counts user-space machine instructions (`Ir`) across threads in the Node process from the start of `beforeRun` to the start of `done`. This includes loaders, plugins, Rspack’s Rust code and asset emission. The measurement excludes CLI startup and final stats reporting. Valgrind serializes threads, so the collector limits the Rayon, Tokio, blocking and libuv pools to one worker each. The ordinary timing and memory runs keep their original settings.
 
 The collector runs Callgrind once per case each day and checks the output against a native production build. A failed build, an output mismatch or an invalid profile leaves a gap for that case. The raw result stores the single count in `samples` and uses it as the daily median.
+
+To fill gaps in an existing daily result, run [Backfill Build instructions](https://github.com/web-infra-dev/rspack-ecosystem-benchmark/actions/workflows/backfill_instructions.yml) on `main` and enter the Beijing date as `YYYY-MM-DD`. The workflow builds the Rspack commit recorded for that date and runs only the two production cases. It adds missing instruction counts, preserves all other metrics and refreshes the dashboard. If both counts already exist, it skips the build.
 
 To collect the metric locally, build Rspack first. The collector runs on Linux x64 and requires Node.js 22 with headers, GCC, curl and dpkg-deb. The first command prepares the fixtures, package links and native results. The second uses a temporary, checksum-verified Valgrind 3.24.0 installation and updates the two local result files.
 

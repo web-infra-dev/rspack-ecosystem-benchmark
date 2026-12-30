@@ -1,0 +1,65 @@
+name: Backfill Build instructions
+run-name: Backfill Build instructions for ${{ inputs.date }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Daily benchmark date (YYYY-MM-DD, Beijing time)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: [self-hosted, benchmark]
+    timeout-minutes: 60
+    env:
+      BENCH_DATE: ${{ inputs.date }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - name: Init env
+        uses: ./.github/actions/env
+      - name: Check out daily results
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: data
+          path: .data
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /build-info.json
+      - name: Find the original Rspack commit
+        id: plan
+        run: |
+          sha=$(node bin/backfill-instructions.js plan "$BENCH_DATE")
+          if [[ -z "$sha" ]]; then echo "Already collected for $BENCH_DATE"; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Build Rspack and collect instructions
+        if: steps.plan.outputs.sha != ''
+        env:
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          node bin/cli.js build --ref "$SHA"
+          test "$(git -C "${RSPACK_DIR:-.rspack}" rev-parse HEAD)" = "$SHA"
+          node bin/cli.js bench --job 10000_production-mode --job react-dashboard_production-mode
+          bash bin/instructions.sh
+      - name: Publish missing counts
+        if: steps.plan.outputs.sha != ''
+        env:
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          git -C .data config user.name "github-actions[bot]"
+          git -C .data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Other benchmark uploads may have advanced data while we were profiling.
+          for attempt in 1 2 3; do
+            git -C .data fetch --depth=1 origin data
+            git -C .data checkout --detach FETCH_HEAD
+            node bin/backfill-instructions.js apply "$BENCH_DATE" "$SHA"
+            if git -C .data diff --cached --quiet; then exit 0; fi
+            git -C .data commit -m "Backfill Build instructions for $BENCH_DATE ($SHA)"
+            if git -C .data push origin HEAD:data; then exit 0; fi
+          done
+          exit 1
