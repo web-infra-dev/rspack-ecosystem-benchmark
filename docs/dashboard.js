@@ -292,7 +292,7 @@ export function dashboard(data) {
 		if (group !== comparison && !group.metric) {
 			const [series] = items;
 			const label = series.label === group.title ? "" : escapeText(series.label) + " ";
-			const [value, suffix] = measurement(series.values.findLast(Number.isFinite), series.unit, true);
+			const [value, suffix] = measurement(series.values.findLast(Number.isFinite), series.unit);
 			legend.innerHTML = `<span class="latest-value" style="--color:${
 				series.color
 			}"><i class="dot"></i>${label}${value} ${suffix}</span>${badge(series)}`;
