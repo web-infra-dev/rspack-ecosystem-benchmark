@@ -17,31 +17,42 @@ export function measurement(value, unit) {
 		value /= 1000;
 		unit = "s";
 	}
-	const digits = value > 100 ? 1 : value < 1 ? 3 : 2;
+	const magnitude = Math.abs(value);
+	const digits = magnitude > 100 ? 1 : magnitude < 1 ? 3 : 2;
 	return [value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }), unit];
 }
 
 export function change(start, end) {
 	if (!start || !Number.isFinite(end)) return;
-	return ((end - start) / start) * 100;
+	return ((end - start) / Math.abs(start)) * 100;
 }
 
 export function badge(series) {
 	const points = series.values.filter(Number.isFinite);
 	const delta = change(points[0], points.at(-1));
 	if (points.length < 2 || delta === undefined) return "";
-	const good = series.unit === "%" ? delta > 0 : delta < 0;
+	const higherIsBetter = series.unit === "×" || (series.unit === "%" && !series.metric?.endsWith(" overhead"));
+	const good = higherIsBetter ? delta > 0 : delta < 0;
 	return `<span class="badge ${delta === 0 ? "" : good ? "good" : "bad"}">${
 		delta === 0 ? "" : icon(delta < 0 ? "down" : "external")
 	}${Math.abs(delta).toFixed(2)}%</span>`;
 }
 
+// Keep the solid marker visible when hit and reuse rates coincide.
+function ring(x, y, color) {
+	return `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${color}" stroke-width="2"/>`;
+}
+
 let gradientId = 0;
-function line(points, color, floor, mini, endpoint = true) {
-	const id = "fill-" + gradientId++;
+function line(points, { color, dashed }, floor, mini, endpoint = true) {
 	const [start] = points,
 		end = points.at(-1);
 	const path = "M" + points.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join(" L");
+	if (dashed) {
+		const marker = endpoint || points.length === 1 ? ring(end[0], end[1], color) : "";
+		return `<path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="6 5"/>${marker}`;
+	}
+	const id = "fill-" + gradientId++;
 	return `<g style="color:${color}"><linearGradient id="${id}" x2="0" y2="1">
  <stop stop-color="currentColor" stop-opacity="${
 		mini ? 0.21 : 0.1
@@ -59,7 +70,7 @@ function line(points, color, floor, mini, endpoint = true) {
 }
 
 // Keep gaps when a particular metric is missing from several recorded runs.
-function seriesPath(values, x, y, color, floor, mini, maxStep = 3) {
+function seriesPath(values, x, y, series, floor, mini, maxStep = 3) {
 	const segments = [];
 	let previous;
 	values.forEach((v, i) => {
@@ -68,10 +79,11 @@ function seriesPath(values, x, y, color, floor, mini, maxStep = 3) {
 		segments.at(-1).push([x(i), y(v)]);
 		previous = i;
 	});
-	return segments.map((points, i) => line(points, color, floor, mini, i === segments.length - 1)).join("");
+	return segments.map((points, i) => line(points, series, floor, mini, i === segments.length - 1)).join("");
 }
 
-export function sparkline({ values, color }) {
+export function sparkline(series) {
+	const { values } = series;
 	const data = values.filter(Number.isFinite);
 	if (data.length < 2) return "";
 	const low = Math.min(...data),
@@ -82,7 +94,7 @@ export function sparkline({ values, color }) {
 		values,
 		x,
 		y,
-		color,
+		series,
 		64,
 		true
 	)}</svg>`;
@@ -134,7 +146,11 @@ export function plot(container, runs, series, { relative = false, small = false,
 		divisor = 1000;
 		suffix = "s";
 	}
-	const scale = ticks(values, small ? 3 : 6);
+	const flatRate =
+		!relative &&
+		rows.every(row => /(?:^| )cache (hit|reuse) rate$/.test(row.metric)) &&
+		Math.min(...values) === maximum;
+	const scale = ticks(flatRate ? [0, 100] : values, small ? 3 : 6);
 	const precision = Math.max(0, 1 - Math.floor(Math.log10((scale[1] - scale[0]) / divisor)));
 	const labels = scale.map(value => Number((value / divisor).toFixed(precision)) + " " + suffix);
 	const el = document.createElement("div");
@@ -180,7 +196,7 @@ export function plot(container, runs, series, { relative = false, small = false,
 				.map(row => {
 					// Missing instruction samples must stay visible as gaps.
 					const maxStep = row.unit === "instructions" ? 1 : !byCommit && row.metric === "size" ? Infinity : 3;
-					return seriesPath(row.points, x, y, row.color, floor, small, maxStep);
+					return seriesPath(row.points, x, y, row, floor, small, maxStep);
 				})
 				.join("") +
 			'<g class="cursor"></g>';
@@ -205,7 +221,9 @@ export function plot(container, runs, series, { relative = false, small = false,
 				const delta = relative ? v : change(row.values.slice(0, i).findLast(Number.isFinite), raw);
 				if (Number.isFinite(v))
 					markers.push(
-						`<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${row.color}" stroke="#15171b" stroke-width="2"/>`
+						row.dashed
+							? ring(x(i), y(v), row.color)
+							: `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${row.color}" stroke="#15171b" stroke-width="2"/>`
 					);
 				return `<div class="result" style="--color:${row.color}"><span class="dot"></span>${escapeText(row.label)}
  <strong>${measurement(raw, row.unit).join(" ")}${

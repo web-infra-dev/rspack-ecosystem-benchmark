@@ -4,21 +4,31 @@ import { measurement, badge, sparkline, clearCharts, plot } from "./chart.js";
 
 const day = 86400000;
 
-function isCacheRate(metric) {
-	return metric === "cache hit rate" || metric === "cache reuse rate";
-}
-
 function visibleItems(group) {
-	if (isCacheRate(group.metric)) return group.items.filter(s => s.name.includes("_persistent-"));
-	return group.output ? group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr")) : group.items;
+	if (group.output) return group.items.filter(s => s.name.endsWith("_hmr") === (group.output === "hmr"));
+	if (!group.cacheRates) return group.items;
+	const rates = group.cacheRates.get(group.metric);
+	if (rates) return rates.items;
+	const mode = cacheModes[group.metric];
+	if (mode === "all") return group.items;
+	return group.items.filter(s => s.mode && (mode === "both" || mode === s.mode));
 }
 
 const metricNames = new Map([
 	["stats", "Build time"],
 	["build instructions", "Build instructions"],
 	["exec", "Execution time"],
-	["cache hit rate", "Cache hit rate"],
-	["cache reuse rate", "Cache reuse rate"],
+	["hot cache speedup", "Hot cache speedup"],
+	["cold cache overhead", "Cold cache overhead"],
+	["cache size", "Cache size"],
+	["rspack.cache.store cache", "Store time"],
+	["rspack.cache.open cache database", "Open time"],
+	["rspack.cache.validate cache database", "Validation time"],
+	["rspack.cache.check build dependencies", "Check dependencies"],
+	["rspack.cache.resolve build dependencies", "Resolve dependencies"],
+	["rspack.cache.snapshot build dependencies", "Snapshot dependencies"],
+	["rspack.cache/loader.open cache database", "Open loader cache"],
+	["rss memory overhead", "RSS overhead"],
 	["dist size", "Dist size"],
 	["rss memory", "RSS memory"],
 	["heap memory", "Heap memory"],
@@ -138,6 +148,70 @@ function item(name, label, color, metric = "stats") {
 	return { name, label, color, metric, unit: unit(metric) };
 }
 
+const cacheMetricGroups = {
+	Performance: {
+		exec: "all",
+		stats: "all",
+		"hot cache speedup": "hot",
+		"cold cache overhead": "cold",
+	},
+	Cost: {
+		"cache size": "both",
+		"rspack.cache.store cache": "both",
+		"rspack.cache.open cache database": "both",
+		"rspack.cache.validate cache database": "hot",
+		"rspack.cache.check build dependencies": "hot",
+		"rspack.cache.resolve build dependencies": "cold",
+		"rspack.cache.snapshot build dependencies": "cold",
+		"rspack.cache/loader.open cache database": "both",
+		"rss memory": "all",
+		"rss memory overhead": "both",
+	},
+};
+const cacheModes = Object.assign({}, ...Object.values(cacheMetricGroups));
+const cacheStageNames = new Map([
+	["Compiler/metadata", "Compiler metadata"],
+	["Compilation/modules", "Module build"],
+	["Compilation/codeGeneration", "Code generation"],
+	["LoaderRunner", "Loader"],
+	["Resolver", "Resolver"],
+	["Resolver|normal", "Module resolver"],
+	["Resolver|loader", "Loader resolver"],
+	["rspack.SwcJsMinimizerRspackPlugin", "JS minification"],
+	["rspack.SourceMapDevToolPlugin", "Source map"],
+	["rspack.LazyCompilationPlugin", "Lazy compilation"],
+]);
+
+function cachePanel(data, id, title, prod, wide) {
+	const cold = prod + "_persistent-cold";
+	const hot = prod + "_persistent-hot";
+	if (![cold, hot].some(name => data.hasMetric(name, "exec") || data.hasMetric(name, "stats"))) return;
+	const cacheRates = new Map();
+	for (const stage of ["", ...(data.cacheStages[hot] || [])]) {
+		const prefix = stage ? stage + " cache" : "cache";
+		cacheRates.set(prefix, {
+			label: stage ? cacheStageNames.get(stage) || stage : "Overall",
+			items: [
+				item(hot, "Hot · Hit rate", colors[0], prefix + " hit rate"),
+				{ ...item(hot, "Hot · Reuse rate", colors[1], prefix + " reuse rate"), dashed: true },
+			],
+		});
+	}
+	return {
+		id: id + "-persistent-cache",
+		title,
+		kind: "Persistent cache",
+		className: wide ? "cache-panel wide" : "cache-panel",
+		items: [
+			item(prod, "No cache", colors[1]),
+			{ ...item(cold, "Cold cache", colors[2]), mode: "cold" },
+			{ ...item(hot, "Hot cache", colors[0]), mode: "hot" },
+		],
+		metric: "exec",
+		cacheRates,
+	};
+}
+
 function panel(group) {
 	const { id, title, kind } = group;
 	const label = kind ? title + " " + kind : title;
@@ -145,7 +219,7 @@ function panel(group) {
 	const picker = group.metric
 		? `<label class="metric-select"><select aria-label="${label} metric"></select>${icon("chevron")}</label>`
 		: "";
-	return `<section class="panel" id="${id}"><div class="row">
+	return `<section class="panel${group.className ? " " + group.className : ""}" id="${id}"><div class="row">
  <h2>${icon(symbol)}${title}${kind ? `<span class="kind">${kind}</span>` : ""}</h2>
  <div class="tools">${picker}<button class="expand" title="Expand chart" aria-label="Expand ${label}">${icon(
 		"expand"
@@ -153,34 +227,46 @@ function panel(group) {
  <div class="legend"></div><div class="charts"></div></section>`;
 }
 
+function optionGroup(label, options) {
+	const section = document.createElement("optgroup");
+	section.label = label;
+	section.append(...options);
+	return section;
+}
+
 function updatePicker(group, catalog) {
 	const picker = group.el.querySelector("select");
 	if (!picker) return;
+	const option = name => {
+		const label = group.kind === "HMR" && name === "stats" ? "Rebuild time" : metricNames.get(name);
+		return new Option(label || name, name);
+	};
 	if (group.output) {
 		picker.replaceChildren(new Option("Dist size", "dist size"), new Option("HMR dist size", "hmr"));
-		picker.value = group.output;
-		picker.title = picker.selectedOptions[0].text;
-		return;
+	} else if (group.cacheRates) {
+		const groups = Object.entries(cacheMetricGroups).map(([label, modes]) =>
+			optionGroup(label, Object.keys(modes).map(option))
+		);
+		const rates = Array.from(group.cacheRates, ([key, { label }]) => new Option(label, key));
+		picker.replaceChildren(...groups, optionGroup("Effectiveness", rates));
+	} else {
+		picker.replaceChildren(...availableMetrics(group, catalog).map(option));
 	}
+	picker.value = group.output || group.metric;
+	picker.title = picker.selectedOptions[0].text;
+}
+
+function availableMetrics(group, catalog) {
 	const available = new Set(catalog ? group.items.flatMap(s => catalog[s.name] || []) : metrics);
 	const names = new Set([...metricNames.keys(), ...Array.from(available).sort(), group.metric]);
-	const options = [...names].filter(name => {
+	return [...names].filter(name => {
 		if (name === group.metric) return true;
-		if (group.kind === "Persistent cache") return name === "stats" || name === "exec" || isCacheRate(name);
-		if (name === "build instructions" || isCacheRate(name)) return false;
+		if (name === "build instructions" || name === "cache hit rate" || name === "cache reuse rate") return false;
 		if (available.size && !available.has(name)) return false;
 		if (group.kind === "HMR") return name !== "dist size";
 		if (group.kind === "Memory") return name.endsWith(" memory");
 		return unit(name) !== "MB";
 	});
-	picker.replaceChildren(
-		...options.map(name => {
-			const label = group.kind === "HMR" && name === "stats" ? "Rebuild time" : metricNames.get(name);
-			return new Option(label || name, name);
-		})
-	);
-	picker.value = group.metric;
-	picker.title = picker.selectedOptions[0].text;
 }
 
 function card(group, i, runs, byCommit) {
@@ -231,27 +317,17 @@ export function dashboard(data) {
 			},
 			{ id: id + "-memory", title, kind: "Memory", icon: "memory", metric: "rss memory", items: buildsWithSourceMap() },
 		];
-		if (!byCommit && data.hasMetric(prod, "build instructions")) {
-			charts.push(
-				{
-					id: id + "-instructions",
-					title,
-					kind: metricNames.get("build instructions"),
-					items: [production("build instructions")],
-				},
-				{
-					id: id + "-persistent-cache",
-					title,
-					kind: "Persistent cache",
-					metric: "stats",
-					items: [
-						item(prod, "No cache", colors[1]),
-						item(prod + "_persistent-cold", "Cold cache", colors[2]),
-						item(prod + "_persistent-hot", "Hot cache", colors[0]),
-					],
-				}
-			);
+		const hasInstructions = !byCommit && data.hasMetric(prod, "build instructions");
+		if (hasInstructions) {
+			charts.push({
+				id: id + "-instructions",
+				title,
+				kind: metricNames.get("build instructions"),
+				items: [production("build instructions")],
+			});
 		}
+		const cache = cachePanel(data, id, title, prod, !hasInstructions);
+		if (cache) charts.push(cache);
 		return charts;
 	});
 	const binaries = [
@@ -303,7 +379,9 @@ export function dashboard(data) {
 		legend.innerHTML = items
 			.map(
 				s => `<span class="key-item">
- <button class="plain toggle" aria-pressed="${!s.hidden}" style="--color:${s.color}">${escapeText(s.label)}</button>
+ <button class="plain toggle${s.dashed ? " dashed" : ""}" aria-pressed="${!s.hidden}" style="--color:${
+					s.color
+				}">${escapeText(s.label)}</button>
  ${
 		custom
 			? `<button class="plain edit" title="Edit or remove benchmark" aria-label="Edit ${escapeText(s.label)}">${icon(
@@ -362,7 +440,7 @@ export function dashboard(data) {
 		const picker = el.querySelector("select");
 		if (picker) {
 			updatePicker(group);
-			if (!group.output) {
+			if (!group.output && !group.cacheRates) {
 				picker.onfocus = async () => {
 					if (catalog) return;
 					try {
@@ -375,6 +453,12 @@ export function dashboard(data) {
 			picker.onchange = () => {
 				if (group.output) group.output = picker.value;
 				else group.metric = picker.value;
+				if (group.cacheRates) {
+					const items = visibleItems(group);
+					if (items.every(s => s.hidden)) {
+						for (const series of items) series.hidden = false;
+					}
+				}
 				picker.title = picker.selectedOptions[0].text;
 				load(runs);
 			};
@@ -490,9 +574,8 @@ export function dashboard(data) {
 		}
 
 		async function loadSeries(group, series) {
-			const metric = group.metric || series.metric;
+			const metric = group.cacheRates?.has(group.metric) ? series.metric : group.metric || series.metric;
 			const custom = group === comparison || group.metric !== group.defaultMetric || group.output === "hmr";
-			// Older daily summaries only include the uncached production build.
 			const column = values(series.name, metric, custom || group.kind === "Persistent cache");
 			// The summary cards always show build time, even after changing the chart metric.
 			const stats = group.kind === "Build" && metric !== "stats" ? values(series.name, "stats") : column;

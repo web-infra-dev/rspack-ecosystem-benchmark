@@ -9,12 +9,12 @@ function browse({ runs: commits, metrics }) {
 	const runs = commits.slice(-count);
 	latest(runs.at(-1), true);
 	const groups = new Set(["rspack-build", "10000_development-mode", ...Object.keys(metrics)]);
-	const palette = { ms: colors[0], MB: colors[3], "%": colors[2] };
+	const palette = { ms: colors[0], MB: colors[3], "%": colors[2], "×": colors[1] };
 	$("#content").innerHTML = `
  <div class="filters">
  <select aria-label="Filter benchmarks"><option value="">All benchmark groups</option></select>
  <label>${icon("search")}<input type="search" aria-label="Search metrics" placeholder="Search metrics"/></label>
- <div class="key">${Object.entries({ ms: "Time", MB: "Size / memory", "%": "Ratio" })
+ <div class="key">${Object.entries({ ms: "Time", MB: "Size / memory", "%": "Ratio", "×": "Speedup" })
 		.map(([k, v]) => `<span style="--color:${palette[k]}"><i class="dot"></i>${v}</span>`)
 		.join("")}</div>
  </div>
@@ -76,7 +76,7 @@ function browse({ runs: commits, metrics }) {
 				const axis = unit(metric),
 					color = palette[axis];
 				const label = metric === "size" ? "CI size" : metric === "releaseSize" ? "Release size" : metric;
-				const series = { values, unit: axis, color, label };
+				const series = { values, unit: axis, color, label, metric };
 				const cell = document.createElement("article");
 				cell.dataset.metric = label;
 				cell.className = "card";

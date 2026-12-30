@@ -15,6 +15,7 @@ const read = path => JSON.parse(readFileSync(path, "utf8"));
 const write = (path, data) => writeFileSync(path, JSON.stringify(data) + "\n");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 const commitPath = sha => `commits/${sha.slice(0, 2)}/${sha.slice(2)}`;
+const stageSuffix = " cache reuse rate";
 
 // Tree IDs are available without downloading the blobs in a partial clone.
 // Keep the date as the cache key so moving its directory preserves cached results.
@@ -78,8 +79,34 @@ for (const [prefix, suffix] of [
 	const prod = prefix + "_production-mode" + suffix;
 	defaults.set(dev, ["stats", "rss memory"]);
 	defaults.set(dev + "_hmr", ["stats"]);
-	defaults.set(prod, ["stats", "rss memory", "dist size"]);
+	defaults.set(prod, ["stats", "exec", "rss memory", "dist size"]);
 	defaults.set(prod + "_source-map", ["stats", "rss memory"]);
+	for (const mode of ["cold", "hot"]) {
+		defaults.set(prod + "_persistent-" + mode, [
+			"stats",
+			"exec",
+			"cache size",
+			"rspack.cache.store cache",
+			"cache reuse rate",
+		]);
+	}
+}
+
+function addCacheMetrics(rows) {
+	for (const [name, row] of rows) {
+		const match = /^(.*)_persistent-(hot|cold)$/.exec(name);
+		if (!match) continue;
+		const [, config, mode] = match;
+		const base = rows.get(config);
+		if (!base) continue;
+		if (base.exec > 0 && row.exec > 0) {
+			if (mode === "hot") row["hot cache speedup"] = base.exec / row.exec;
+			else row["cold cache overhead"] = (row.exec / base.exec - 1) * 100;
+		}
+		if (base["rss memory"] > 0 && row["rss memory"] > 0) {
+			row["rss memory overhead"] = (row["rss memory"] / base["rss memory"] - 1) * 100;
+		}
+	}
 }
 
 function medians(data) {
@@ -97,6 +124,7 @@ async function readRun(path, sha, isDaily) {
 		if (!/^[\w.-]+\.json$/.test(file) || file === "ci-binary.json") continue;
 		rows.set(file.slice(0, -5), medians(read(join(root, path, file))));
 	}
+	addCacheMetrics(rows);
 	if (rows.has("rspack-build") || !isDaily) {
 		const sizes = await binarySizes(rows.get("rspack-build") || {}, isDaily, name => {
 			if (!sha) return;
@@ -122,13 +150,6 @@ const staleHistory = new Set(readdirSync(history).filter(name => name.endsWith("
 const start = new Date(Date.parse(dates.at(-1)) - 364 * 86400000).toISOString().slice(0, 10);
 async function aggregate(kind, runs) {
 	const isDaily = kind === "daily";
-	const summaryMetrics = new Map(defaults);
-	if (isDaily) {
-		for (const prod of ["10000_production-mode", "react-dashboard_production-mode"]) {
-			summaryMetrics.set(prod + "_persistent-cold", ["stats"]);
-			summaryMetrics.set(prod + "_persistent-hot", ["stats"]);
-		}
-	}
 	const id = isDaily ? "date" : "sha";
 	const axis = isDaily ? "dates" : "shas";
 	const dir = join(dashboard, "details", kind);
@@ -153,6 +174,7 @@ async function aggregate(kind, runs) {
 	}
 
 	const cases = Object.create(null);
+	const cacheStages = Object.create(null);
 	const catalog = Object.create(null);
 	const names = new Set([
 		...changes.keys(),
@@ -182,10 +204,12 @@ async function aggregate(kind, runs) {
 		const metrics = metricNames(ids, rows);
 		catalog[name] = metrics;
 		write(file, { [axis]: ids, metrics: columns(ids, rows, metrics) });
-		if (summaryMetrics.has(name)) {
-			const selected = [...summaryMetrics.get(name)];
+		if (defaults.has(name)) {
+			const selected = defaults.get(name).filter(metric => metrics.includes(metric));
 			if (isDaily && metrics.includes("build instructions")) selected.push("build instructions");
 			cases[name] = columns(recentKeys, rows, selected);
+			const stages = metrics.filter(key => key.endsWith(stageSuffix)).map(key => key.slice(0, -stageSuffix.length));
+			if (stages.length) cacheStages[name] = stages;
 		}
 		if (isDaily) {
 			const dates = ids.filter(date => date >= start);
@@ -198,7 +222,7 @@ async function aggregate(kind, runs) {
 			}
 		}
 	}
-	write(join(dashboard, kind + ".json"), { runs: recent, cases });
+	write(join(dashboard, kind + ".json"), { runs: recent, cases, cacheStages });
 	console.log(`${kind}: ${runs.length} runs, ${reusable.size} reused, ${Object.keys(catalog).length} configurations`);
 	return { runs, metrics: catalog };
 }
