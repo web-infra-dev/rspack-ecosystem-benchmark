@@ -49,6 +49,7 @@ export const metrics = [
 	"exec",
 	"external memory",
 	"heap memory",
+	"peak rss memory",
 	"rss memory",
 ];
 

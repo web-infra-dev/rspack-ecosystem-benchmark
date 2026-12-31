@@ -81,7 +81,9 @@ The addon is used to change Rspack configuration and benchmark parameters. All a
 
 #### Metric
 
-The metrics collected through benchmarking includes `stats`, `exec`, `dist size`, etc.
+PR comparisons use `exec` and `peak rss memory` for one-shot builds. Each run records the CLI process's peak RSS in bytes at exit. If the baseline predates this metric, the table shows `-` for the baseline and the percentage change.
+
+Builds also record `rss memory` at the `done` hook. HMR comparisons use `stats` and `rss memory` averaged over measured rebuilds because all rebuilds share one process.
 
 #### Tag
 
@@ -131,7 +133,7 @@ interface Context {
         exec: number
         ...
     }>
-    result: Record<"stats" | "heap memory" | "rss memory"
+    result: Record<"stats" | "heap memory" | "rss memory" | "peak rss memory"
      | "external memory" | "array buffers memory" | "exec"
      | "dist size" | "cache size", {
         min: number,
