@@ -1,4 +1,5 @@
 .rspack/**
+dist/**
 output/**
 cases/**
 pnpm-lock.yaml
