@@ -224,7 +224,13 @@ node bin/cli.js bench --job 10000_production-mode --job react-dashboard_producti
 bash bin/instructions.sh
 ```
 
-## Dashboard data
+## Dashboard
+
+Run `pnpm docs:dev` to develop the dashboard against the published benchmark data. To preview a production build, run `pnpm docs:build` followed by `pnpm docs:preview`.
+
+Cloudflare Pages should run `pnpm docs:build` from the repository root and publish `dist`. Rsbuild generates the three HTML pages with content hashes in the JavaScript, CSS and font filenames so browsers request new URLs when those files change.
+
+### Dashboard data
 
 Daily results on the `data` branch are grouped by month, for example `2026-08/2026-08-01/10000_production-mode.json`. The Dashboard data workflow moves any remaining top-level date directories and updates `index.txt` in the same commit. The CLI reads the paths from the index, so `compare` still accepts `YYYY-MM-DD` and `latest`. Commit results stay under `commits/`.
 

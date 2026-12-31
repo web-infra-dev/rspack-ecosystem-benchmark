@@ -18,12 +18,14 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "docs:preview": "serve docs"
+    "docs:dev": "rsbuild dev",
+    "docs:build": "rsbuild build",
+    "docs:preview": "rsbuild preview"
   },
   "devDependencies": {
+    "@rsbuild/core": "^2.4.0",
     "generate-package-json-webpack-plugin": "^2.6.0",
     "prettier": "^2.6.2",
-    "serve": "^14.2.6",
     "webpack": "^5.114.2"
   }
 }
