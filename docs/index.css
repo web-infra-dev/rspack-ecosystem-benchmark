@@ -50,6 +50,7 @@ button,
 .actions,
 .brand,
 header .wrap,
+.header-links,
 nav,
 #latest,
 h2,
@@ -153,10 +154,12 @@ nav {
 	gap: 32px;
 }
 nav a,
-.github {
+.header-links a {
 	font-size: 14px;
-	color: #a7adb8;
 	height: 100%;
+}
+nav a {
+	color: #a7adb8;
 	position: relative;
 }
 nav a[aria-current] {
@@ -170,11 +173,15 @@ nav a[aria-current]::after {
 	background: var(--accent);
 	box-shadow: 0 -3px 16px color-mix(in srgb, var(--accent) 20%, transparent);
 }
-.github {
+.header-links {
 	margin-left: auto;
+	height: 100%;
+	gap: 20px;
+}
+.header-links a {
 	color: #d8dbe1;
 }
-.github .icon,
+.header-links .icon,
 #latest a .icon:last-child {
 	width: 14px;
 	color: #8b94a2;
@@ -866,7 +873,7 @@ form .primary {
 		width: 94%;
 	}
 	header .wrap {
-		gap: 32px;
+		gap: 28px;
 	}
 	nav {
 		gap: 20px;
@@ -933,9 +940,10 @@ form .primary {
 		display: none;
 	}
 	header .wrap {
-		gap: 24px;
+		gap: 20px;
 	}
-	nav a {
+	nav a,
+	.header-links a {
 		font-size: 13px;
 	}
 	.grid {
@@ -978,7 +986,7 @@ form .primary {
 		gap: 0;
 	}
 	.brand,
-	.github {
+	.header-links {
 		height: 58px;
 	}
 	.brand img {
@@ -1141,6 +1149,9 @@ form .primary {
 	}
 }
 @media (max-width: 500px) {
+	.header-links {
+		gap: 12px;
+	}
 	.legend {
 		gap: 4px 9px;
 	}
@@ -1258,6 +1269,9 @@ form .primary {
 	}
 }
 @media (max-width: 370px) {
+	.brand span {
+		display: none;
+	}
 	#range #custom .icon,
 	.panel h2 .icon {
 		display: none;
