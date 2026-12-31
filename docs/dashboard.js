@@ -31,6 +31,7 @@ const metricNames = new Map([
 	["rss memory overhead", "RSS overhead"],
 	["dist size", "Dist size"],
 	["rss memory", "RSS memory"],
+	["peak rss memory", "Peak RSS memory"],
 	["heap memory", "Heap memory"],
 	["external memory", "External memory"],
 	["array buffers memory", "Array buffers"],
