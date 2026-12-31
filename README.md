@@ -197,7 +197,7 @@ The **Persistent cache** panel compares production builds of React 10K, React Da
 
 Each build runs in a fresh CLI process with an empty `dist`. Both persistent jobs start with a clean warmup. Cold builds clear the cache before each sample. Hot builds reuse it with unchanged inputs.
 
-Hot builds record `hotCacheOutput: "clean"` in the result JSON. Older runs retained `dist` and could skip writing unchanged assets. When the policy changes, `compare` skips the affected job’s percentage changes and threshold checks for that comparison. The first scheduled result under the new policy becomes the next baseline. Charts mark the switch and restart the hot series and relative changes there.
+Hot builds record `hotCacheOutput: "clean"` in the result JSON. Older runs retained `dist` and could skip writing unchanged assets. When the policy changes, `compare` skips the affected job’s percentage changes and threshold checks for that comparison. The first scheduled result under the new policy becomes the next baseline. Charts show a continuous hot cache series across this change.
 
 - **Performance** defaults to execution time, including CLI startup and cache writes. Hot speedup is `uncached / hot` and cold overhead is `(cold / uncached - 1) × 100%`. Build time comes from Rspack stats.
 - **Cost** includes cache size, cache phase timings and RSS at the `done` hook. Cache size counts compiler and loader files under `node_modules/.cache/rspack` after the CLI exits. Phase timings can overlap. RSS overhead is `(cached / uncached - 1) × 100%`.

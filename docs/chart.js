@@ -79,7 +79,7 @@ function seriesPath(values, x, y, series, floor, mini, maxStep = 3) {
 	let previous;
 	values.forEach((v, i) => {
 		if (!Number.isFinite(v)) return;
-		if (previous === undefined || i - previous > maxStep || previous < series.starts?.[i]) segments.push([]);
+		if (previous === undefined || i - previous > maxStep) segments.push([]);
 		segments.at(-1).push([x(i), y(v)]);
 		previous = i;
 	});
@@ -124,23 +124,9 @@ export function clearCharts(container) {
 
 // Every series shares the same run indices, including commits with no result.
 export function plot(container, runs, series, { relative = false, small = false, byCommit = false } = {}) {
-	const changes = new Map();
 	const rows = series.map(item => {
-		let start = 0,
-			base;
-		const starts = [];
-		const points = item.values.map((value, i) => {
-			const policy = runs[i].hotCacheChanges?.[item.name];
-			if (policy) {
-				changes.set(i, policy === "clean" ? "Hot cache · clear dist" : "Hot cache · keep dist");
-				start = i;
-				base = undefined;
-			}
-			starts.push(start);
-			if (Number.isFinite(value)) base ??= value;
-			return relative ? change(base, value) : value;
-		});
-		return { ...item, points, starts };
+		const base = item.values.find(Number.isFinite);
+		return { ...item, points: relative ? item.values.map(value => change(base, value)) : item.values };
 	});
 	const values = rows.flatMap(row => row.points.filter(Number.isFinite));
 	if (!values.length) {
@@ -185,9 +171,8 @@ export function plot(container, runs, series, { relative = false, small = false,
 		left = Math.max(small ? 0 : 7, ...labels.map(label => label.length)) * (small ? 6 : 7) + 13;
 		width = el.clientWidth - left - (small ? 8 : 18);
 		const floor = el.clientHeight - (small ? 10 : 36);
-		const top = changes.size && !small ? 31 : 12;
 		x = i => left + width * (runs.length === 1 ? 0.5 : i / (runs.length - 1));
-		y = v => floor - ((floor - top) * (v - scale[0])) / (scale.at(-1) - scale[0]);
+		y = v => floor - ((floor - 12) * (v - scale[0])) / (scale.at(-1) - scale[0]);
 		const columns = Math.min(runs.length, Math.max(2, Math.round((el.clientWidth - 80) / (byCommit ? 98 : 90))));
 		const annual = !byCommit && Date.parse(runs.at(-1).date) - Date.parse(runs[0].date) >= 180 * 86400000;
 		const grid = labels
@@ -208,18 +193,9 @@ export function plot(container, runs, series, { relative = false, small = false,
 				pos === runs.length - 1 ? "end" : pos === 0 ? "start" : "middle"
 			}">${text}</text>`;
 		}).join("");
-		const boundaries = Array.from(changes, ([i, label]) => {
-			const px = x(i);
-			const anchor = i < runs.length / 2 ? "start" : "end";
-			const caption = small ? "" : `<text x="${px}" y="14" text-anchor="${anchor}">${label}</text>`;
-			return `<g class="baseline">${caption}<line x1="${px}" x2="${px}" y1="${
-				top - 6
-			}" y2="${floor}" stroke="var(--apricot)" stroke-dasharray="4 3"/></g>`;
-		}).join("");
 		svg.innerHTML =
 			grid +
 			(small ? "" : dates) +
-			boundaries +
 			rows
 				.map(row => {
 					// Missing instruction samples must stay visible as gaps.
@@ -246,7 +222,7 @@ export function plot(container, runs, series, { relative = false, small = false,
 			.map(row => {
 				const v = row.points[i],
 					raw = row.values[i];
-				const delta = relative ? v : change(row.values.slice(row.starts[i], i).findLast(Number.isFinite), raw);
+				const delta = relative ? v : change(row.values.slice(0, i).findLast(Number.isFinite), raw);
 				if (Number.isFinite(v))
 					markers.push(
 						row.dashed
@@ -264,9 +240,9 @@ export function plot(container, runs, series, { relative = false, small = false,
 			markers.join("");
 		tip.innerHTML = `<b>${dateLabel(run.date, true)}</b> ${
 			run.sha ? `<a href="${commitLink(run.sha)}" target="_blank" rel="noopener">${run.sha.slice(0, 7)} ↗</a>` : ""
-		}${changes.has(i) ? `<p>${changes.get(i)} · new baseline</p>` : ""}${results}
+		}${results}
  ${run.description ? `<p>${escapeText(run.description)}</p>` : ""}<small>Change vs ${
-			relative ? (changes.size ? "first matching" : "first") : "previous"
+			relative ? "first" : "previous"
 		} result${run.sha ? " · Click to open commit" : ""}</small>`;
 		tip.hidden = false;
 		tip.style.left =
